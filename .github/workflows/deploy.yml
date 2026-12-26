@@ -1,0 +1,75 @@
+name: Build & Deploy Elmaliturta Pet Klinigi (Web & Mac)
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.8"
+    steps:
+      - name: Checkout Project
+        uses: actions/checkout@v4
+
+      - name: Setup Godot 4.8 & Export Templates
+        run: |
+          set -e
+          mkdir -p ~/.cache/godot ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          curl -sSL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot_bin
+          chmod +x /tmp/godot_bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+
+          curl -sSL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/templates_extracted
+          mv /tmp/templates_extracted/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+
+      - name: Import Assets & Build Web + macOS Packages
+        run: |
+          set -e
+          GODOT="/tmp/godot_bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          mkdir -p build/web build/mac
+          "$GODOT" --headless --import
+          "$GODOT" --headless --export-release "Web" build/web/index.html
+          touch build/web/.nojekyll
+          "$GODOT" --headless --export-release "macOS" build/mac/ElmaliturtaPetKlinigi-Mac.zip
+          ls -lh build/web build/mac
+
+      - name: Upload macOS App Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ElmaliturtaPetKlinigi-Mac
+          path: build/mac/ElmaliturtaPetKlinigi-Mac.zip
+
+      - name: Publish Latest macOS Release Asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest build/mac/ElmaliturtaPetKlinigi-Mac.zip --clobber
+          else
+            gh release create latest build/mac/ElmaliturtaPetKlinigi-Mac.zip --title "Elmalıturta Pet Kliniği (Mac & Web Sürümü)" --notes "Mac bilgisayara indirip oynamak için ElmaliturtaPetKlinigi-Mac.zip dosyasını indirebilir veya doğrudan Web linkinden kurulumsuz oynayabilirsiniz."
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Web Build to GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
