@@ -2,6 +2,7 @@ extends Control
 class_name RoomInteriorView
 
 const Cozy3DFactoryScript = preload("res://scripts/Cozy3DFactory.gd")
+const UIIconsScript = preload("res://scripts/UIIcons.gd")
 
 signal back_to_map_requested
 signal start_patient_treatment_requested(room_id: String)
@@ -21,7 +22,6 @@ var room_decor_root: Node3D
 var dust_root: Node3D
 var ward_pets_root: Node3D
 
-# Detaylı 3D Karakter Düğümleri
 var doc_3d: Node3D
 var doc_leg_l: Node3D
 var doc_leg_r: Node3D
@@ -40,12 +40,17 @@ var sub_hint_lbl: Label
 var upgrade_btn: Button
 var station_btn: Button
 var ward_box: HBoxContainer
+var cam_left_btn: Button
+var cam_right_btn: Button
 
-# 3D Hareket ve Kamera Değişkenleri
+# 3D Hareket ve Dokunmatik (Touch + Mouse) Kamera Değişkenleri
 var anim_time: float = 0.0
 var cam_yaw: float = 0.0
+var pointer_down: bool = false
+var pointer_dragged: bool = false
+var press_start_pos: Vector2 = Vector2.ZERO
+var last_pointer_x: float = 0.0
 var right_dragging: bool = false
-var last_mouse_x: float = 0.0
 
 var doc_pos_3d: Vector3 = Vector3(0.0, 0.0, 1.35)
 var doc_target_3d: Vector3 = Vector3(0.0, 0.0, 1.35)
@@ -59,7 +64,6 @@ var cat_target_3d: Vector3 = Vector3(1.6, 0.0, 1.65)
 var cat_timer: float = 3.0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
-# 3D Toz Yumakları
 var dust_positions: Array[Vector3] = []
 var dust_nodes: Array[Node3D] = []
 
@@ -86,39 +90,19 @@ func _build_3d_viewport() -> void:
 	world_root = Node3D.new()
 	sub_viewport.add_child(world_root)
 
-	# Dengeli, Sıcak Hikaye Kitabı 3D Işıklandırması
+	# Sıfır ışık patlamalı ortam (Işıklandırma doğrudan Cozy3DFactory Diorama Shader içindedir!)
 	var env_node: WorldEnvironment = WorldEnvironment.new()
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#c8dfe8")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#f6e7cf")
-	env.ambient_light_energy = 0.54
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.background_color = Color("#d8cbb5")
 	env_node.environment = env
 	world_root.add_child(env_node)
 
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.light_color = Color("#ffefd2")
-	sun.light_energy = 0.72
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
-	world_root.add_child(sun)
-
-	var warm_fill: OmniLight3D = OmniLight3D.new()
-	warm_fill.position = Vector3(0.0, 3.1, 1.1)
-	warm_fill.light_color = Color("#ffe4ba")
-	warm_fill.light_energy = 0.42
-	warm_fill.omni_range = 13.0
-	world_root.add_child(warm_fill)
-
+	# Yakın, Sıcak ve Doygun Diorama Kamera Açısı
 	camera_3d = Camera3D.new()
-	camera_3d.fov = 43.0
+	camera_3d.fov = 38.5
 	world_root.add_child(camera_3d)
 	_update_camera_transform()
-
-	factory.call("build_clinic_room_shell", world_root)
 
 	room_decor_root = Node3D.new()
 	world_root.add_child(room_decor_root)
@@ -129,7 +113,7 @@ func _build_3d_viewport() -> void:
 	dust_root = Node3D.new()
 	world_root.add_child(dust_root)
 
-	target_ring_3d = factory.call("add_torus", world_root, 0.24, 0.30, Vector3(0.0, 0.03, 1.35), Color("#f4c542"))
+	target_ring_3d = factory.call("add_torus", world_root, 0.24, 0.30, Vector3(0.0, 0.03, 1.35), Color("#e6b432"))
 	target_ring_3d.visible = false
 
 	_rebuild_3d_doctor()
@@ -138,11 +122,11 @@ func _build_3d_viewport() -> void:
 func _update_camera_transform() -> void:
 	if camera_3d == null:
 		return
-	var radius: float = 7.25
+	var radius: float = 6.65
 	var cam_x: float = sin(cam_yaw) * radius * 0.56
 	var cam_z: float = cos(cam_yaw) * radius
-	camera_3d.position = Vector3(cam_x, 4.55, cam_z)
-	camera_3d.look_at(Vector3(0.0, 0.92, -0.45), Vector3.UP)
+	camera_3d.position = Vector3(cam_x, 4.18, cam_z)
+	camera_3d.look_at(Vector3(0.0, 0.96, -0.45), Vector3.UP)
 
 func _rebuild_3d_doctor() -> void:
 	if doc_3d != null:
@@ -168,7 +152,7 @@ func _rebuild_3d_cat() -> void:
 func _rebuild_3d_furniture(room_id: String) -> void:
 	for ch: Node in room_decor_root.get_children():
 		ch.queue_free()
-	factory.call("build_room_furniture", room_decor_root, room_id, room_patient_label)
+	factory.call("build_themed_room", room_decor_root, room_id, room_patient_label)
 	_rebuild_3d_ward_pets()
 
 func _rebuild_3d_ward_pets() -> void:
@@ -185,8 +169,8 @@ func _rebuild_3d_ward_pets() -> void:
 		var b: Dictionary = GameState.ward_beds[i]
 		if bool(b["occupied"]):
 			var ready_dis: bool = (float(b["recovery"]) >= 100.0)
-			var blanket_col: Color = Color("#589446") if ready_dis else Color("#c96450")
-			factory.call("build_patient_pet_3d", ward_pets_root, String(b["pet"]), Vector3(bed_xs[i], 0.52, -1.02), true, blanket_col)
+			var blanket_col: Color = Color("#4d8c3c") if ready_dis else Color("#c25240")
+			factory.call("build_patient_pet_3d", ward_pets_root, String(b["pet"]), Vector3(bed_xs[i], 0.53, -1.02), true, blanket_col)
 
 func _spawn_3d_dust_clusters() -> void:
 	for ch: Node in dust_root.get_children():
@@ -195,21 +179,22 @@ func _spawn_3d_dust_clusters() -> void:
 	dust_nodes.clear()
 
 	var pts: Array[Vector3] = [
-		Vector3(-2.3, 0.0, 0.5),
+		Vector3(-2.2, 0.0, 0.5),
 		Vector3(0.0, 0.0, 0.25),
-		Vector3(2.2, 0.0, 0.6),
-		Vector3(-1.3, 0.0, 1.8),
-		Vector3(1.5, 0.0, 1.9)
+		Vector3(2.1, 0.0, 0.6),
+		Vector3(-1.3, 0.0, 1.75),
+		Vector3(1.4, 0.0, 1.85)
 	]
 	for p: Vector3 in pts:
 		dust_positions.append(p)
 		var cluster: Node3D = Node3D.new()
 		cluster.position = p
 		dust_root.add_child(cluster)
-		factory.call("add_sphere", cluster, 0.24, Vector3(0.0, 0.14, 0.0), Color("#8c7c6a"), Vector3(1.2, 0.8, 1.1), 0.008)
-		factory.call("add_sphere", cluster, 0.18, Vector3(-0.20, 0.10, 0.08), Color("#a1917d"), Vector3.ONE, 0.007)
-		factory.call("add_sphere", cluster, 0.17, Vector3(0.19, 0.10, -0.06), Color("#7d6e5d"), Vector3.ONE, 0.007)
-		factory.call("add_torus", cluster, 0.34, 0.40, Vector3(0.0, 0.02, 0.0), Color("#ffd56b"))
+		factory.call("add_blob_shadow", cluster, 0.44, 0.40, Vector3(0.0, 0.012, 0.0))
+		factory.call("add_sphere", cluster, 0.24, Vector3(0.0, 0.15, 0.0), Color("#7d6c5a"), Vector3(1.2, 0.8, 1.1), 0.009)
+		factory.call("add_sphere", cluster, 0.18, Vector3(-0.20, 0.11, 0.08), Color("#917f6b"), Vector3.ONE, 0.008)
+		factory.call("add_sphere", cluster, 0.17, Vector3(0.19, 0.11, -0.06), Color("#6e5e4d"), Vector3.ONE, 0.008)
+		factory.call("add_torus", cluster, 0.34, 0.40, Vector3(0.0, 0.025, 0.0), Color("#e6b432"))
 		dust_nodes.append(cluster)
 
 func _build_overlay_ui() -> void:
@@ -217,15 +202,15 @@ func _build_overlay_ui() -> void:
 	top_strip.anchor_left = 0.015
 	top_strip.anchor_top = 0.018
 	top_strip.anchor_right = 0.985
-	top_strip.anchor_bottom = 0.11
-	top_strip.add_theme_stylebox_override("panel", _make_style(Color(0.97, 0.93, 0.85, 0.94), Color("#6e472b"), 3, 14))
+	top_strip.anchor_bottom = 0.115
+	top_strip.add_theme_stylebox_override("panel", _make_style(Color(0.97, 0.93, 0.85, 0.95), Color("#6e472b"), 3, 14))
 	add_child(top_strip)
 
 	var top_hb: HBoxContainer = HBoxContainer.new()
-	top_hb.add_theme_constant_override("separation", 12)
+	top_hb.add_theme_constant_override("separation", 10)
 	top_strip.add_child(top_hb)
 
-	var back_btn: Button = _make_btn("🗺️ Genel Krokiye Dön", Color("#7b5a3e"), Color("#4b3522"), 15)
+	var back_btn: Button = _make_btn("« Haritaya Dön", Color("#7b5a3e"), Color("#4b3522"), 15, "door")
 	back_btn.pressed.connect(func() -> void:
 		SoundManager.play_click()
 		emit_signal("back_to_map_requested")
@@ -235,19 +220,35 @@ func _build_overlay_ui() -> void:
 	header_lbl = Label.new()
 	header_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header_lbl.add_theme_font_size_override("font_size", 18)
+	header_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	header_lbl.add_theme_font_size_override("font_size", 17)
 	header_lbl.add_theme_color_override("font_color", Color("#8e2c21"))
 	top_hb.add_child(header_lbl)
 
-	upgrade_btn = _make_btn("⬆️ Geliştir", Color("#5f783d"), Color("#3c4e24"), 14)
+	upgrade_btn = _make_btn("Geliştir", Color("#5f783d"), Color("#3c4e24"), 14, "coin")
 	upgrade_btn.pressed.connect(_on_upgrade_pressed)
 	top_hb.add_child(upgrade_btn)
 
+	# Mobil ve Masaüstü Uyumlu Dokunmatik 3D Kamera Döndürme Butonları!
+	cam_left_btn = _make_btn("◄", Color(0.36, 0.26, 0.18, 0.88), Color("#3b2617"), 18)
+	cam_left_btn.anchor_left = 0.02
+	cam_left_btn.anchor_top = 0.78
+	cam_left_btn.anchor_right = 0.10
+	cam_left_btn.anchor_bottom = 0.88
+	add_child(cam_left_btn)
+
+	cam_right_btn = _make_btn("►", Color(0.36, 0.26, 0.18, 0.88), Color("#3b2617"), 18)
+	cam_right_btn.anchor_left = 0.90
+	cam_right_btn.anchor_top = 0.78
+	cam_right_btn.anchor_right = 0.98
+	cam_right_btn.anchor_bottom = 0.88
+	add_child(cam_right_btn)
+
 	var hint_panel: PanelContainer = PanelContainer.new()
 	hint_panel.anchor_left = 0.04
-	hint_panel.anchor_top = 0.91
+	hint_panel.anchor_top = 0.905
 	hint_panel.anchor_right = 0.96
-	hint_panel.anchor_bottom = 0.984
+	hint_panel.anchor_bottom = 0.985
 	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_panel.add_theme_stylebox_override("panel", _make_style(Color(0.98, 0.94, 0.86, 0.93), Color("#8c6747"), 2, 12))
 	add_child(hint_panel)
@@ -260,22 +261,22 @@ func _build_overlay_ui() -> void:
 	sub_hint_lbl.add_theme_color_override("font_color", Color("#4a311e"))
 	hint_panel.add_child(sub_hint_lbl)
 
-	station_btn = _make_btn("🩺 Muayene Masasında Tedavi Et", Color("#9e3528"), Color("#611c14"), 16)
-	station_btn.anchor_left = 0.26
-	station_btn.anchor_top = 0.128
-	station_btn.anchor_right = 0.74
-	station_btn.anchor_bottom = 0.202
+	station_btn = _make_btn("Masaya Yürü ve Tedaviye Başla", Color("#9e3528"), Color("#611c14"), 15, "cross")
+	station_btn.anchor_left = 0.20
+	station_btn.anchor_top = 0.13
+	station_btn.anchor_right = 0.80
+	station_btn.anchor_bottom = 0.21
 	station_btn.visible = false
 	station_btn.pressed.connect(_on_station_pressed)
 	add_child(station_btn)
 
 	ward_box = HBoxContainer.new()
-	ward_box.anchor_left = 0.025
-	ward_box.anchor_top = 0.12
-	ward_box.anchor_right = 0.975
-	ward_box.anchor_bottom = 0.36
+	ward_box.anchor_left = 0.02
+	ward_box.anchor_top = 0.125
+	ward_box.anchor_right = 0.98
+	ward_box.anchor_bottom = 0.37
 	ward_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	ward_box.add_theme_constant_override("separation", 12)
+	ward_box.add_theme_constant_override("separation", 10)
 	ward_box.visible = false
 	add_child(ward_box)
 
@@ -321,7 +322,7 @@ func refresh_room_ui() -> void:
 	var is_cleaned: bool = bool(r["cleaned"])
 	var lvl: int = int(r["level"])
 
-	header_lbl.text = "🚪 3D Oda İçi: %s  (Seviye %d)" % [String(r["name"]), lvl]
+	header_lbl.text = "%s (Sv.%d)" % [String(r["name"]), lvl]
 	if doc_broom != null:
 		doc_broom.visible = not is_cleaned
 
@@ -329,15 +330,15 @@ func refresh_room_ui() -> void:
 		upgrade_btn.visible = false
 		station_btn.visible = false
 		ward_box.visible = false
-		sub_hint_lbl.text = "🧹 Oda Tozlu! 3D zemindeki toz kümelerine tıkla (veya W-A-S-D ile yürü) ve süpür! (Kalan: %d)  |  Q/E veya Sağ Tık: Kamera" % dust_positions.size()
+		sub_hint_lbl.text = "Oda Tozlu! Zemindeki toz kümelerine dokunarak süpür (Kalan: %d) • Ekranı kaydırarak veya ◄ ► ile kamerayı çevir" % dust_positions.size()
 	else:
 		upgrade_btn.visible = true
 		if lvl >= 5:
-			upgrade_btn.text = "🌟 Maks. Seviye"
+			upgrade_btn.text = "★ Maks. Sv."
 			upgrade_btn.disabled = true
 		else:
 			var up_cost: int = int(r["upgrade_cost"])
-			upgrade_btn.text = "⬆️ Geliştir (%d 💰)" % up_cost
+			upgrade_btn.text = "+ Geliştir (%d)" % up_cost
 			upgrade_btn.disabled = (GameState.coins < up_cost)
 
 		if current_room_id == "ward":
@@ -345,15 +346,15 @@ func refresh_room_ui() -> void:
 			ward_box.visible = true
 			_rebuild_ward_beds_ui()
 			_rebuild_3d_ward_pets()
-			sub_hint_lbl.text = "🛏️ Yatan hastaların mama/serum/sevgi bakımlarını yap, iyileşenleri taburcu et! (Zemine tıkla veya W-A-S-D ile yürü | Q/E: Kamera)"
+			sub_hint_lbl.text = "Yatan hastaların bakımlarını yap, iyileşenleri taburcu et! • Zemine dokunarak yürü, kaydırarak kamerayı çevir"
 		else:
 			ward_box.visible = false
 			if room_patient_label != "" and current_room_id != "reception":
 				station_btn.visible = true
-				station_btn.text = "🩺 %s — 3D Masaya Yürü & Tedaviye Başla" % room_patient_label
+				station_btn.text = "%s — Masaya Yürü & Tedaviye Başla" % room_patient_label
 			else:
 				station_btn.visible = false
-			sub_hint_lbl.text = "👣 Zemine tıklayarak veya W-A-S-D ile 3D odada yürüyebilir, Q/E (Sağ Tık) ile kamerayı çevirebilir, kedin %s'yı sevebilirsin!" % GameState.cat_name
+			sub_hint_lbl.text = "Zemine dokunarak 3D odada yürü • Kaydırarak veya ◄ ► ile kamerayı çevir • Kedin %s'ya dokunarak sev!" % GameState.cat_name
 
 func _rebuild_ward_beds_ui() -> void:
 	for ch: Node in ward_box.get_children():
@@ -364,7 +365,7 @@ func _rebuild_ward_beds_ui() -> void:
 		var b: Dictionary = GameState.ward_beds[i]
 		var card: PanelContainer = PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", _make_style(Color(0.99, 0.96, 0.89, 0.91), Color("#785233"), 2, 12))
+		card.add_theme_stylebox_override("panel", _make_style(Color(0.99, 0.96, 0.89, 0.92), Color("#785233"), 2, 12))
 		ward_box.add_child(card)
 
 		var vb: VBoxContainer = VBoxContainer.new()
@@ -372,9 +373,9 @@ func _rebuild_ward_beds_ui() -> void:
 		card.add_child(vb)
 
 		var bed_title: Label = Label.new()
-		bed_title.text = "🛏️ Yatak %d" % (i + 1)
+		bed_title.text = "Yatak %d" % (i + 1)
 		bed_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bed_title.add_theme_font_size_override("font_size", 15)
+		bed_title.add_theme_font_size_override("font_size", 14)
 		bed_title.add_theme_color_override("font_color", Color("#7b4b2a"))
 		vb.add_child(bed_title)
 
@@ -382,14 +383,14 @@ func _rebuild_ward_beds_ui() -> void:
 
 		if not bool(b["occupied"]):
 			var empty_l: Label = Label.new()
-			empty_l.text = "Yatak boş ve steril."
+			empty_l.text = "Boş ve steril."
 			empty_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			empty_l.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			empty_l.add_theme_font_size_override("font_size", 13)
+			empty_l.add_theme_font_size_override("font_size", 12)
 			empty_l.add_theme_color_override("font_color", Color("#6c5846"))
 			vb.add_child(empty_l)
 
-			var admit_btn: Button = _make_btn("➕ Bekleyen Hastayı Yatır", Color("#6b7f46"), Color("#45542b"), 13)
+			var admit_btn: Button = _make_btn("+ Hasta Yatır", Color("#6b7f46"), Color("#45542b"), 13, "bed")
 			admit_btn.pressed.connect(func() -> void:
 				_walk_doctor_3d_to(Vector3(bx, 0.0, 0.05), func() -> void:
 					emit_signal("admit_waiting_to_ward_requested")
@@ -400,17 +401,10 @@ func _rebuild_ward_beds_ui() -> void:
 			var pet_l: Label = Label.new()
 			pet_l.text = String(b["pet"])
 			pet_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			pet_l.add_theme_font_size_override("font_size", 15)
+			pet_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			pet_l.add_theme_font_size_override("font_size", 14)
 			pet_l.add_theme_color_override("font_color", Color("#962f23"))
 			vb.add_child(pet_l)
-
-			var note_l: Label = Label.new()
-			note_l.text = String(b["note"])
-			note_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			note_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			note_l.add_theme_font_size_override("font_size", 12)
-			note_l.add_theme_color_override("font_color", Color("#4a3321"))
-			vb.add_child(note_l)
 
 			var bar: ProgressBar = ProgressBar.new()
 			bar.min_value = 0.0
@@ -424,24 +418,24 @@ func _rebuild_ward_beds_ui() -> void:
 			var need: String = String(b["need"])
 
 			if rec >= 100.0:
-				var dis_btn: Button = _make_btn("🎉 İyileşti! Taburcu Et", Color("#4d7c32"), Color("#2e4d1c"), 13)
+				var dis_btn: Button = _make_btn("✓ Taburcu Et", Color("#4d7c32"), Color("#2e4d1c"), 13, "coin")
 				dis_btn.pressed.connect(func() -> void:
 					_walk_doctor_3d_to(Vector3(bx, 0.0, 0.05), func() -> void: _discharge_bed(idx))
 				)
 				vb.add_child(dis_btn)
 			elif need != "":
-				var need_txt: String = "🥣 Mama Ver (+%38)"
+				var need_txt: String = "Mama Ver (+%38)"
 				if need == "serum":
-					need_txt = "💧 Serum Kontrol (+%38)"
+					need_txt = "Serum Kontrol (+%38)"
 				elif need == "love":
-					need_txt = "❤️ Başını Okşa (+%38)"
-				var care_btn: Button = _make_btn(need_txt, Color("#b85d28"), Color("#753714"), 13)
+					need_txt = "♥ Başını Okşa (+%38)"
+				var care_btn: Button = _make_btn(need_txt, Color("#b85d28"), Color("#753714"), 12, "paw")
 				care_btn.pressed.connect(func() -> void:
 					_walk_doctor_3d_to(Vector3(bx, 0.0, 0.05), func() -> void: _care_bed(idx))
 				)
 				vb.add_child(care_btn)
 			else:
-				var rest_btn: Button = _make_btn("🩺 Yanına Git & Kontrol Et", Color("#7b624b"), Color("#4f3d2d"), 12)
+				var rest_btn: Button = _make_btn("Kontrol Et", Color("#7b624b"), Color("#4f3d2d"), 12)
 				rest_btn.pressed.connect(func() -> void:
 					_walk_doctor_3d_to(Vector3(bx, 0.0, 0.05), func() -> void: _care_bed(idx))
 				)
@@ -450,20 +444,20 @@ func _rebuild_ward_beds_ui() -> void:
 func _care_bed(idx: int) -> void:
 	if GameState.care_ward_bed(idx):
 		SoundManager.play_heal_tick(1.1)
-		emit_signal("floating_message_requested", "❤️ Yatak %d bakımı yapıldı, iyileşme hızlandı!" % (idx + 1), Color("#4e7a27"))
+		emit_signal("floating_message_requested", "♥ Yatak %d bakımı yapıldı, iyileşme hızlandı!" % (idx + 1), Color("#4e7a27"))
 		refresh_room_ui()
 
 func _discharge_bed(idx: int) -> void:
 	var res: Dictionary = GameState.discharge_ward_bed(idx)
 	if not res.is_empty():
 		SoundManager.play_coin()
-		emit_signal("floating_message_requested", "🛏️ %s sağlıkla taburcu oldu! (+%d 💰  +%d ⭐)" % [String(res["pet"]), int(res["gold"]), int(res["rep"])], Color("#4e7a27"))
+		emit_signal("floating_message_requested", "✓ %s sağlıkla taburcu oldu! (+%d Altın  +%d İtibar)" % [String(res["pet"]), int(res["gold"]), int(res["rep"])], Color("#4e7a27"))
 		refresh_room_ui()
 
 func _on_upgrade_pressed() -> void:
 	if GameState.upgrade_room(current_room_id):
 		SoundManager.play_unlock()
-		emit_signal("floating_message_requested", "⬆️ Oda ekipmanları geliştirildi! (+5 ⭐)", Color("#4d7a2b"))
+		emit_signal("floating_message_requested", "★ Oda ekipmanları geliştirildi! (+5 İtibar)", Color("#4d7a2b"))
 		refresh_room_ui()
 
 func _on_station_pressed() -> void:
@@ -483,11 +477,13 @@ func _process(delta: float) -> void:
 		return
 	anim_time += delta
 
-	if Input.is_physical_key_pressed(KEY_Q):
-		cam_yaw = clampf(cam_yaw - 0.9 * delta, -0.52, 0.52)
-		_update_camera_transform()
-	elif Input.is_physical_key_pressed(KEY_E):
-		cam_yaw = clampf(cam_yaw + 0.9 * delta, -0.52, 0.52)
+	var rot_dir: float = 0.0
+	if Input.is_physical_key_pressed(KEY_Q) or (cam_left_btn != null and cam_left_btn.button_pressed):
+		rot_dir -= 1.0
+	if Input.is_physical_key_pressed(KEY_E) or (cam_right_btn != null and cam_right_btn.button_pressed):
+		rot_dir += 1.0
+	if absf(rot_dir) > 0.01:
+		cam_yaw = clampf(cam_yaw + rot_dir * 0.95 * delta, -0.54, 0.54)
 		_update_camera_transform()
 
 	if doc_sweep_timer > 0.0:
@@ -537,7 +533,6 @@ func _process(delta: float) -> void:
 				pending_action = Callable()
 				act.call()
 
-	# 3D Hekim Doğal Bacak + Ters Fazlı Kol Salınımı Animasyonu
 	var bob: float = absf(sin(doc_walk_phase)) * 0.055 if doc_is_walking else sin(anim_time * 2.2) * 0.012
 	doc_3d.position = Vector3(doc_pos_3d.x, bob, doc_pos_3d.z)
 	var swing_deg: float = sin(doc_walk_phase) * 30.0 if doc_is_walking else 0.0
@@ -549,7 +544,6 @@ func _process(delta: float) -> void:
 		doc_arm_r.rotation_degrees.x = swing_deg * 0.75
 		doc_arm_r.rotation_degrees.z = 0.0
 
-	# 3D Kedi Oda İçinde Yürüyüş, 4 Pati Adımlaması ve Kuyruk Sallama
 	if cat_tail_pivot != null:
 		cat_tail_pivot.rotation_degrees.y = sin(anim_time * 5.2) * 26.0
 	var cdiff: Vector3 = cat_target_3d - cat_pos_3d
@@ -582,8 +576,8 @@ func _sync_ward_progress_bars() -> void:
 		var b: Dictionary = GameState.ward_beds[i]
 		if bool(b["occupied"]):
 			var card_vb: Node = cards[i].get_child(0)
-			if card_vb.get_child_count() >= 4 and card_vb.get_child(3) is ProgressBar:
-				var pb: ProgressBar = card_vb.get_child(3) as ProgressBar
+			if card_vb.get_child_count() >= 3 and card_vb.get_child(2) is ProgressBar:
+				var pb: ProgressBar = card_vb.get_child(2) as ProgressBar
 				if pb.value < 100.0 and float(b["recovery"]) >= 100.0:
 					refresh_room_ui()
 					return
@@ -593,7 +587,7 @@ func _check_3d_dust_sweep() -> void:
 	if dust_positions.is_empty():
 		return
 	for i: int in range(dust_positions.size() - 1, -1, -1):
-		if doc_pos_3d.distance_to(dust_positions[i]) <= 0.72:
+		if doc_pos_3d.distance_to(dust_positions[i]) <= 0.75:
 			_sweep_dust_at(i)
 
 func _sweep_dust_at(idx: int) -> void:
@@ -614,9 +608,10 @@ func _sweep_dust_at(idx: int) -> void:
 			r["clean_cost"] = 0
 		GameState.clean_room(current_room_id)
 		r["clean_cost"] = saved_cost
-		emit_signal("floating_message_requested", "✨ 3D Odayı gezerek tertemiz süpürdün! (+2 ⭐)", Color("#4d7a2b"))
+		emit_signal("floating_message_requested", "★ 3D Odayı gezerek tertemiz süpürdün! (+2 İtibar)", Color("#4d7a2b"))
 	refresh_room_ui()
 
+# Hem Telefon Dokunmatik (Tap = Yürü, Kaydır = Kamerayı Çevir) Hem Fare Uyumlu Giriş!
 func _on_viewport_gui_input(event: InputEvent) -> void:
 	if camera_3d == null or viewport_container.size.x <= 10.0:
 		return
@@ -625,27 +620,48 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
 			right_dragging = mb.pressed
-			last_mouse_x = mb.position.x
-		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-			var vp_scale_x: float = float(sub_viewport.size.x) / maxf(viewport_container.size.x, 1.0)
-			var vp_scale_y: float = float(sub_viewport.size.y) / maxf(viewport_container.size.y, 1.0)
-			var vp_pt: Vector2 = Vector2(mb.position.x * vp_scale_x, mb.position.y * vp_scale_y)
-			var ray_origin: Vector3 = camera_3d.project_ray_origin(vp_pt)
-			var ray_dir: Vector3 = camera_3d.project_ray_normal(vp_pt)
-			if absf(ray_dir.y) > 0.001:
-				var t: float = -ray_origin.y / ray_dir.y
-				if t > 0.0:
-					var hit_3d: Vector3 = ray_origin + ray_dir * t
-					if hit_3d.distance_to(cat_pos_3d) <= 0.68:
-						emit_signal("cat_petted_inside")
-						return
-					_walk_doctor_3d_to(hit_3d)
-	elif event is InputEventMouseMotion and right_dragging:
+			last_pointer_x = mb.position.x
+		elif mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				pointer_down = true
+				pointer_dragged = false
+				press_start_pos = mb.position
+				last_pointer_x = mb.position.x
+			else:
+				if pointer_down and not pointer_dragged:
+					_raycast_floor_tap(mb.position)
+				pointer_down = false
+				pointer_dragged = false
+	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		var dx: float = mm.position.x - last_mouse_x
-		last_mouse_x = mm.position.x
-		cam_yaw = clampf(cam_yaw - dx * 0.004, -0.52, 0.52)
-		_update_camera_transform()
+		if right_dragging:
+			var dx_r: float = mm.position.x - last_pointer_x
+			last_pointer_x = mm.position.x
+			cam_yaw = clampf(cam_yaw - dx_r * 0.0045, -0.54, 0.54)
+			_update_camera_transform()
+		elif pointer_down:
+			if mm.position.distance_to(press_start_pos) > 14.0:
+				pointer_dragged = true
+			if pointer_dragged:
+				var dx_l: float = mm.position.x - last_pointer_x
+				cam_yaw = clampf(cam_yaw - dx_l * 0.0045, -0.54, 0.54)
+				_update_camera_transform()
+			last_pointer_x = mm.position.x
+
+func _raycast_floor_tap(local_pos: Vector2) -> void:
+	var vp_scale_x: float = float(sub_viewport.size.x) / maxf(viewport_container.size.x, 1.0)
+	var vp_scale_y: float = float(sub_viewport.size.y) / maxf(viewport_container.size.y, 1.0)
+	var vp_pt: Vector2 = Vector2(local_pos.x * vp_scale_x, local_pos.y * vp_scale_y)
+	var ray_origin: Vector3 = camera_3d.project_ray_origin(vp_pt)
+	var ray_dir: Vector3 = camera_3d.project_ray_normal(vp_pt)
+	if absf(ray_dir.y) > 0.001:
+		var t: float = -ray_origin.y / ray_dir.y
+		if t > 0.0:
+			var hit_3d: Vector3 = ray_origin + ray_dir * t
+			if hit_3d.distance_to(cat_pos_3d) <= 0.72:
+				emit_signal("cat_petted_inside")
+				return
+			_walk_doctor_3d_to(hit_3d)
 
 func _make_style(bg_col: Color, border_col: Color, bw: int, rad: int) -> StyleBoxFlat:
 	var st: StyleBoxFlat = StyleBoxFlat.new()
@@ -653,15 +669,17 @@ func _make_style(bg_col: Color, border_col: Color, bw: int, rad: int) -> StyleBo
 	st.border_color = border_col
 	st.set_border_width_all(bw)
 	st.set_corner_radius_all(rad)
-	st.content_margin_left = 12
-	st.content_margin_right = 12
-	st.content_margin_top = 8
-	st.content_margin_bottom = 8
+	st.content_margin_left = 10
+	st.content_margin_right = 10
+	st.content_margin_top = 6
+	st.content_margin_bottom = 6
 	return st
 
-func _make_btn(txt: String, bg_col: Color, border_col: Color, fsize: int) -> Button:
+func _make_btn(txt: String, bg_col: Color, border_col: Color, fsize: int, icon_name: String = "") -> Button:
 	var btn: Button = Button.new()
 	btn.text = txt
+	if icon_name != "":
+		btn.icon = UIIconsScript.get_icon(icon_name, 18)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.add_theme_font_size_override("font_size", fsize)
 	btn.add_theme_color_override("font_color", Color("#fff9ee"))

@@ -16,33 +16,33 @@ var cat_name_input: LineEdit
 var story_steps := [
 	{
 		"panel": "top",
-		"speaker": "📖 Hikaye Başlangıcı — Sahil Kasabası",
+		"speaker": "Hikaye Başlangıcı — Sahil Kasabası",
 		"text": "Yıllardır hayalini kurduğun sahil kasabasındaki o küçük, taş duvarlı veteriner kliniğini sonunda tüm birikiminle satın aldın.",
-		"btn": "İlerle ➜"
+		"btn": "İlerle »"
 	},
 	{
 		"panel": "top",
-		"speaker": "🗝️ Eski Pirinç Anahtar",
+		"speaker": "Eski Pirinç Anahtar",
 		"text": "Uzun zamandır kapalı olduğu için içerisi oldukça tozlu, ekipmanları eksik ve pek çok odası kilitli... Ama elindeki bu anahtarla kliniğe yeniden hayat verme vakti!",
-		"btn": "Kapıya Yaklaş ➜"
+		"btn": "Kapıya Yaklaş »"
 	},
 	{
 		"panel": "bottom",
-		"speaker": "🐾 Sürpriz Bir Karşılama!",
+		"speaker": "Sürpriz Bir Karşılama!",
 		"text": "Yeşil ahşap kapıya yaklaştığında tozlu camın arkasında bir çift meraklı göz fark ediyorsun! Boynunda kırmızı elmalı tasmasıyla küçük bir tekir kedi içeride seni izliyor...",
-		"btn": "Cama Hafifçe Dokun ➜"
+		"btn": "Cama Hafifçe Dokun »"
 	},
 	{
 		"panel": "bottom_lock",
-		"speaker": "🔒 Kilitli Klinik Kapısı",
+		"speaker": "Kilitli Klinik Kapısı",
 		"text": "\"Miyav!\" Sanki yıllardır buranın nöbetçisi oymuş gibi sevinçle mırlıyor! Kapıdaki sarı asma kilide tıklayarak (veya aşağıdaki butona basarak) kilidi aç!",
-		"btn": "🔓 Anahtarı Çevir ve Kilidi Aç"
+		"btn": "Anahtarı Çevir ve Kilidi Aç »"
 	},
 	{
 		"panel": "bottom_unlocked",
-		"speaker": "🍎 Kliniğin Yeni Maskotu!",
+		"speaker": "Kliniğin Yeni Maskotu!",
 		"text": "Kapı aralanır aralanmaz küçük tekir ayaklarına sürtünüp seni selamlıyor. Artık o, Elmalıturta Pet Kliniği'nin ayrılmaz maskotu ve uğuru! Ona ne isim vermek istersin?",
-		"btn": "🏥 Kliniğe Gir ve İşe Başla!"
+		"btn": "Kliniğe Gir ve İşe Başla! »"
 	}
 ]
 
@@ -71,7 +71,7 @@ func _build_ui() -> void:
 
 	# Kapıdaki asma kilidi kapatmadan tam üzerini altın çerçeveyle vurgulayan şeffaf buton
 	padlock_btn = Button.new()
-	padlock_btn.text = "🔑"
+	padlock_btn.text = "Aç"
 	padlock_btn.tooltip_text = "Asma kilidi açmak için tıkla!"
 	padlock_btn.anchor_left = 0.825
 	padlock_btn.anchor_top = 0.625
@@ -137,7 +137,7 @@ func _build_ui() -> void:
 	bottom_row.add_child(naming_box)
 
 	var cat_lbl := Label.new()
-	cat_lbl.text = "🐱 Kedinin Adı:"
+	cat_lbl.text = "Kedinin Adı:"
 	cat_lbl.add_theme_font_size_override("font_size", 19)
 	cat_lbl.add_theme_color_override("font_color", Color("#4e3320"))
 	naming_box.add_child(cat_lbl)
@@ -182,7 +182,7 @@ func _build_ui() -> void:
 
 	# Sağ üst: Hikayeyi Geç butonu
 	var skip_btn := Button.new()
-	skip_btn.text = "Geç ⏭"
+	skip_btn.text = "Geç »"
 	skip_btn.anchor_left = 0.89
 	skip_btn.anchor_top = 0.025
 	skip_btn.anchor_right = 0.98

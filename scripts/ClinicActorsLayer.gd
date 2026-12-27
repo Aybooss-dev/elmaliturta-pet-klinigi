@@ -281,10 +281,12 @@ func _draw_doctor(feet_pos: Vector2) -> void:
 		draw_circle(head_c + Vector2(6.0, -7.0), 5.0, Color("#2e221b"))
 		draw_arc(head_c + Vector2(-8.5 * doc_facing, 2.5), 2.2, 0.0, TAU, 8, Color("#e2e6ea"), 1.3)
 
-	# İsim Etiketi
+	# İsim Etiketi (Arka planlı zarif krem hap etiketi — suluboya mobilyalarla karışmaz!)
 	var font: Font = ThemeDB.fallback_font
 	if font:
-		draw_string(font, head_c + Vector2(-26.0, -18.0), GameState.doctor_name, HORIZONTAL_ALIGNMENT_CENTER, 56.0, 12, Color("#3e2616"))
+		draw_rect(Rect2(head_c + Vector2(-28.0, -29.0), Vector2(56.0, 15.0)), Color(0.98, 0.94, 0.85, 0.88))
+		draw_rect(Rect2(head_c + Vector2(-28.0, -29.0), Vector2(56.0, 15.0)), Color("#6e492d"), false, 1.2)
+		draw_string(font, head_c + Vector2(-26.0, -17.5), GameState.doctor_name, HORIZONTAL_ALIGNMENT_CENTER, 52.0, 11, Color("#3e2616"))
 
 func _draw_cat(feet_pos: Vector2) -> void:
 	_draw_ellipse_shadow(feet_pos, 13.0, 5.0)
@@ -341,13 +343,13 @@ func _draw_cat(feet_pos: Vector2) -> void:
 	draw_line(neck + Vector2(-5.0, 0.0), neck + Vector2(5.0, 0.0), Color("#4c6b36"), 2.6)
 	draw_circle(neck + Vector2(2.0 * cat_facing, 3.2), 3.2, Color("#b83227"))
 
-	# Üzerine gelince veya sevince efektler
+	# Üzerine gelince veya sevince efektler (Web/Mobil %100 uyumlu semboller)
 	var font: Font = ThemeDB.fallback_font
 	if font:
 		if cat_heart_timer > 0.0:
 			var rise: float = (1.6 - cat_heart_timer) * 18.0
-			draw_string(font, head_c + Vector2(-14.0, -16.0 - rise), "♥ Mırrr!", HORIZONTAL_ALIGNMENT_CENTER, 48.0, 14, Color("#b83227"))
+			draw_string(font, head_c + Vector2(-22.0, -16.0 - rise), "♥ Mırrr!", HORIZONTAL_ALIGNMENT_CENTER, 56.0, 14, Color("#b83227"))
 		elif cat_is_sleeping:
-			draw_string(font, head_c + Vector2(-8.0, -15.0), "💤", HORIZONTAL_ALIGNMENT_CENTER, 28.0, 13, Color("#5b4636"))
+			draw_string(font, head_c + Vector2(-14.0, -15.0), "Zzz...", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 12, Color("#5b4636"))
 		elif cat_hover:
-			draw_string(font, head_c + Vector2(-28.0, -15.0), "🍎 " + GameState.cat_name, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 12, Color("#8e2c22"))
+			draw_string(font, head_c + Vector2(-28.0, -15.0), "♥ " + GameState.cat_name, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 12, Color("#8e2c22"))

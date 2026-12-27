@@ -5,40 +5,47 @@ signal achievement_unlocked(ach_id: String, ach_data: Dictionary)
 
 const SAVE_PATH: String = "user://elmaliturta_save.json"
 
-# Yaratıcı Kazanımlar (Başarımlar) Kataloğu
+# Yaratıcı Kazanımlar (Başarımlar) Kataloğu (Web/Mobil %100 uyumlu ikon eşleşmeli)
 const ACHIEVEMENT_DEFS: Dictionary = {
 	"pisi_pisi_hunter": {
-		"title": "🌾 Pisi Pisi Avcısı!",
+		"title": "Pisi Pisi Avcısı!",
+		"icon": "paw",
 		"desc": "Patiye batan sinsi pisi pisi otunu cımbızla tereyağından kıl çeker gibi çıkardın!",
 		"bonus": 15
 	},
 	"dust_buster": {
-		"title": "🧹 Toz Duman Fatihi",
+		"title": "Toz Duman Fatihi",
+		"icon": "broom",
 		"desc": "Odanın içine girip yılların tozunu ve örümcek ağlarını kendi ellerinle süpürdün!",
 		"bonus": 10
 	},
 	"heart_whisperer": {
-		"title": "💓 Kalp Fısıldayan",
+		"title": "Kalp Fısıldayan",
+		"icon": "cross",
 		"desc": "Stetoskopla ilk minik hastanın kalp ritmini yakalayıp şefkatle iyileştirdin!",
 		"bonus": 15
 	},
 	"lens_master": {
-		"title": "🔬 Merceklerin Efendisi",
+		"title": "Merceklerin Efendisi",
+		"icon": "star",
 		"desc": "Görüntüyü kristal netliğine kavuşturup gizli bulguları tek tek yakaladın!",
 		"bonus": 20
 	},
 	"five_star_ward": {
-		"title": "🛏️ Beş Yıldızlı Pati Oteli",
+		"title": "Beş Yıldızlı Pati Oteli",
+		"icon": "bed",
 		"desc": "Yatar Hasta Odası'nda yatan bir dostumuzun tüm bakımlarını yapıp sağlıkla taburcu ettin!",
 		"bonus": 30
 	},
 	"apple_charm": {
-		"title": "🍎 Elmalıturta'nın Uğuru",
+		"title": "Elmalıturta'nın Uğuru",
+		"icon": "apple",
 		"desc": "Kliniğin maskot kedisini sevip mırlatarak tüm kliniğe neşe saçtın!",
 		"bonus": 10
 	},
 	"town_chief_vet": {
-		"title": "🏆 Sahil Kasabasının Başhekimi",
+		"title": "Sahil Kasabasının Başhekimi",
+		"icon": "medal",
 		"desc": "Kliniğin 5 odasını da açıp kasabanın en güvenilen veteriner kliniğini kurdun!",
 		"bonus": 50
 	}
@@ -65,6 +72,20 @@ var ward_beds: Array[Dictionary] = []
 func _ready() -> void:
 	reset_default_state()
 	load_game()
+	get_tree().root.size_changed.connect(_apply_mobile_ui_scale)
+	call_deferred("_apply_mobile_ui_scale")
+
+func _apply_mobile_ui_scale() -> void:
+	var win_sz: Vector2i = DisplayServer.window_get_size()
+	if win_sz.x <= 0 or win_sz.y <= 0:
+		return
+	# Telefon ekranlarında (dikey veya küçük yatay mobil ekran) yazıları ve butonları otomatik büyüt!
+	if win_sz.y > win_sz.x * 1.05:
+		get_tree().root.content_scale_factor = 1.48
+	elif win_sz.x < 960 or win_sz.y < 500:
+		get_tree().root.content_scale_factor = 1.22
+	else:
+		get_tree().root.content_scale_factor = 1.0
 
 func reset_default_state() -> void:
 	unlocked_achievements = []

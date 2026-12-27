@@ -65,7 +65,7 @@ func start_minigame(game_mode: String) -> void:
 		stetho_index = 0
 		stetho_hold = 0.0
 		heartbeat_timer = 0.25
-		emit_signal("progress_updated", 0.0, "🩺 Fareyle stetoskopu hayvanın göğsüne götür; kalp atışı hızlandığında sabit tut! (0/2)")
+		emit_signal("progress_updated", 0.0, "» Fareyle/parmağınla stetoskopu hayvanın göğsüne götür; kalp atışı hızlandığında sabit tut! (0/2)")
 	elif mode == "pisi_pisi" or mode == "bandage":
 		mouse_pos = Vector2(68.0, 54.0)
 		wrap_amount = 0.0
@@ -80,7 +80,7 @@ func start_minigame(game_mode: String) -> void:
 				Vector2(26.0, 2.0)
 			]
 			wound_dirt = [1.0, 1.0, 1.0]
-			emit_signal("progress_updated", 0.0, "🌾 Adım 1: Patinin parmak arasına batan Pisi Pisi Otunu cımbızla tutup yukarı doğru çekip çıkar!")
+			emit_signal("progress_updated", 0.0, "» Adım 1: Patinin parmak arasına batan Pisi Pisi Otunu cımbızla tutup yukarı doğru çekip çıkar!")
 		else:
 			bandage_stage = 0
 			wound_points = [
@@ -90,7 +90,7 @@ func start_minigame(game_mode: String) -> void:
 				Vector2(30.0, 18.0)
 			]
 			wound_dirt = [1.0, 1.0, 1.0, 1.0]
-			emit_signal("progress_updated", 5.0, "🧼 Sol tuşu basılı tutup pamuğu 4 yaralı noktanın üzerinde gezdirerek temizle!")
+			emit_signal("progress_updated", 5.0, "» Basılı tutup pamuğu 4 yaralı noktanın üzerinde gezdirerek temizle!")
 	else:
 		current_focus = 0.12
 		target_focus = rng.randf_range(0.62, 0.84)
@@ -104,7 +104,7 @@ func start_minigame(game_mode: String) -> void:
 			Vector2(-4.0, 32.0)
 		]
 		specimen_clicked = [false, false, false]
-		emit_signal("progress_updated", 10.0, "🔬 Sağdaki Odak Çubuğunu (veya merceği) fareyle sürükleyerek bulanık görüntüyü netleştir!")
+		emit_signal("progress_updated", 10.0, "» Sağdaki Odak Çubuğunu (veya merceği) sürükleyerek bulanık görüntüyü netleştir!")
 
 	queue_redraw()
 
@@ -137,16 +137,16 @@ func _process_stethoscope(delta: float) -> void:
 	if dist <= 34.0:
 		stetho_hold += delta
 		var pct: float = (float(stetho_index) * 50.0) + clampf(stetho_hold / 1.25, 0.0, 1.0) * 50.0
-		emit_signal("progress_updated", pct, "💓 Harika! Kalp atışı çok net, stetoskopu burada sabit tut... (%d/2)" % [stetho_index + 1])
+		emit_signal("progress_updated", pct, "♥ Harika! Kalp atışı çok net, stetoskopu burada sabit tut... (%d/2)" % [stetho_index + 1])
 		if stetho_hold >= 1.25:
 			SoundManager.play_heal_tick(1.0 + float(stetho_index) * 0.18)
 			stetho_index += 1
 			stetho_hold = 0.0
 			if stetho_index >= stetho_targets.size():
 				GameState.unlock_achievement("heart_whisperer")
-				_finish_game("✅ Kalp ve akciğer sesleri dinlendi, teşhis ve tedavi tamamlandı!")
+				_finish_game("✓ Kalp ve akciğer sesleri dinlendi, teşhis ve tedavi tamamlandı!")
 			else:
-				emit_signal("progress_updated", 50.0, "🩺 İlk odak tamam! Şimdi ikinci dinleme noktasını bul (1/2).")
+				emit_signal("progress_updated", 50.0, "» İlk odak tamam! Şimdi ikinci dinleme noktasını bul (1/2).")
 	else:
 		stetho_hold = maxf(0.0, stetho_hold - delta * 0.5)
 
@@ -156,11 +156,11 @@ func _process_microscope(delta: float) -> void:
 		if err <= 0.055:
 			focus_hold += delta
 			var pct: float = clampf(focus_hold / 0.45, 0.0, 1.0) * 50.0
-			emit_signal("progress_updated", pct, "✨ Çok net! Sabitleniyor...")
+			emit_signal("progress_updated", pct, "★ Çok net! Sabitleniyor...")
 			if focus_hold >= 0.45:
 				focus_locked = true
 				SoundManager.play_heal_tick(1.1)
-				emit_signal("progress_updated", 50.0, "🎯 Görüntü netleşti! Şimdi mercek içindeki 3 parlak bulguya fareyle tıkla (0/3)!")
+				emit_signal("progress_updated", 50.0, "★ Görüntü netleşti! Şimdi mercek içindeki 3 parlak bulguya tıkla (0/3)!")
 		else:
 			focus_hold = maxf(0.0, focus_hold - delta)
 
@@ -206,13 +206,13 @@ func _handle_drag(pos: Vector2) -> void:
 				foxtail_pull_offset = pos - ft_world
 				var pull_len: float = foxtail_pull_offset.length()
 				var ratio: float = clampf(pull_len / 62.0, 0.0, 1.0)
-				emit_signal("progress_updated", ratio * 35.0, "🌾 Cımbızla tuttun! Dışarı doğru çekmeye devam et... (%%%d)" % int(ratio * 100.0))
+				emit_signal("progress_updated", ratio * 35.0, "» Cımbızla tuttun! Dışarı doğru çekmeye devam et... (%%%d)" % int(ratio * 100.0))
 				if pull_len >= 62.0:
 					foxtail_grabbed = false
 					bandage_stage = 0
 					SoundManager.play_heal_tick(1.3)
 					GameState.unlock_achievement("pisi_pisi_hunter")
-					emit_signal("progress_updated", 35.0, "🎉 Pisi Pisi Otu Çıkarıldı! Şimdi pamukla kızarık noktaları silerek temizle!")
+					emit_signal("progress_updated", 35.0, "★ Pisi Pisi Otu Çıkarıldı! Şimdi pamukla kızarık noktaları silerek temizle!")
 		elif bandage_stage == 0:
 			var remaining: float = 0.0
 			for i: int in range(wound_points.size()):
@@ -226,18 +226,18 @@ func _handle_drag(pos: Vector2) -> void:
 			var cleaned_ratio: float = 1.0 - (remaining / float(wound_points.size()))
 			var base_p: float = 35.0 if has_foxtail else 0.0
 			var span_p: float = 35.0 if has_foxtail else 55.0
-			emit_signal("progress_updated", base_p + cleaned_ratio * span_p, "🧼 Antiseptik pamukla temizleniyor... (%%%d)" % int(cleaned_ratio * 100.0))
+			emit_signal("progress_updated", base_p + cleaned_ratio * span_p, "» Antiseptik pamukla temizleniyor... (%%%d)" % int(cleaned_ratio * 100.0))
 			if remaining <= 0.01:
 				bandage_stage = 1
 				SoundManager.play_heal_tick(1.2)
-				emit_signal("progress_updated", 70.0 if has_foxtail else 55.0, "🩹 Tertemiz oldu! Şimdi fareyi basılı tutup patinin üzerinde sağa-sola gezdirerek sargı bezini sar!")
+				emit_signal("progress_updated", 70.0 if has_foxtail else 55.0, "» Tertemiz oldu! Şimdi basılı tutup patinin üzerinde sağa-sola gezdirerek sargı bezini sar!")
 		else:
 			if pos.distance_to(center) <= 115.0:
 				wrap_amount = clampf(wrap_amount + move_len * 0.0048, 0.0, 1.0)
 				var start_p: float = 70.0 if has_foxtail else 55.0
-				emit_signal("progress_updated", start_p + wrap_amount * (100.0 - start_p), "🩹 Sargı bezi sarılıyor... (%%%d)" % int(wrap_amount * 100.0))
+				emit_signal("progress_updated", start_p + wrap_amount * (100.0 - start_p), "» Sargı bezi sarılıyor... (%%%d)" % int(wrap_amount * 100.0))
 				if wrap_amount >= 1.0:
-					_finish_game("✅ Pati tamamen temizlendi ve yumuşak sargı beziyle özenle sarıldı!")
+					_finish_game("✓ Pati tamamen temizlendi ve yumuşak sargı beziyle özenle sarıldı!")
 	elif mode == "microscope" and not focus_locked:
 		var slider_x: float = size.x * 0.84
 		if absf(pos.x - slider_x) <= 48.0:
@@ -273,10 +273,10 @@ func _handle_click(pos: Vector2) -> void:
 				if specimen_clicked[i]:
 					found_count += 1
 			var pct: float = 50.0 + (float(found_count) / 3.0) * 50.0
-			emit_signal("progress_updated", pct, "🔬 Bulgu işaretlendi (%d/3)!" % found_count)
+			emit_signal("progress_updated", pct, "★ Bulgu işaretlendi (%d/3)!" % found_count)
 			if found_count >= 3:
 				GameState.unlock_achievement("lens_master")
-				_finish_game("✅ Tüm bulgular analiz edildi ve doğru tedavi uygulandı!")
+				_finish_game("✓ Tüm bulgular analiz edildi ve doğru tedavi uygulandı!")
 
 func _finish_game(msg: String) -> void:
 	completed = true

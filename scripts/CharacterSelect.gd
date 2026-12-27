@@ -1,5 +1,7 @@
 extends Control
 
+const UIIconsScript = preload("res://scripts/UIIcons.gd")
+
 var selected_gender: String = "female"
 var selected_outfit: String = "casual"
 
@@ -121,21 +123,21 @@ func _build_ui() -> void:
 	male_btn.pressed.connect(func(): _select_gender("male"))
 	add_child(male_btn)
 
-	# Üst sol boşluk: Kıyafet değiştirme butonu (Başlık yazısına hiç değmez)
-	outfit_btn = _create_cozy_button("👕 Günlük Stil", Color("#6b7f46"), Color("#4b5b2f"))
+	# Üst sol boşluk: Kıyafet değiştirme butonu
+	outfit_btn = _create_cozy_button("Kıyafet: Günlük", Color("#6b7f46"), Color("#4b5b2f"), "cross")
 	outfit_btn.anchor_left = 0.015
 	outfit_btn.anchor_top = 0.022
-	outfit_btn.anchor_right = 0.175
-	outfit_btn.anchor_bottom = 0.074
+	outfit_btn.anchor_right = 0.205
+	outfit_btn.anchor_bottom = 0.078
 	outfit_btn.pressed.connect(_toggle_outfit)
 	add_child(outfit_btn)
 
 	# Başka bilgisayardan (Mac / PC) kayıt kodu yükleme butonu
-	var sync_btn: Button = _create_cozy_button("🔄 Kod Yükle", Color("#4a6b82"), Color("#2b4152"))
+	var sync_btn: Button = _create_cozy_button("Kod Yükle", Color("#4a6b82"), Color("#2b4152"), "sync")
 	sync_btn.anchor_left = 0.015
-	sync_btn.anchor_top = 0.084
-	sync_btn.anchor_right = 0.155
-	sync_btn.anchor_bottom = 0.134
+	sync_btn.anchor_top = 0.088
+	sync_btn.anchor_right = 0.185
+	sync_btn.anchor_bottom = 0.142
 	sync_btn.pressed.connect(func() -> void:
 		SoundManager.play_click()
 		code_popup.visible = not code_popup.visible
@@ -169,7 +171,7 @@ func _build_ui() -> void:
 
 	# Kayıtlı oyun varsa alt sağda ('Kliniğe başla' butonunun sağında, logoyu hiç kapatmadan)
 	if GameState.has_save():
-		continue_btn = _create_cozy_button("🏥 Devam Et (Gün %d)" % GameState.day, Color("#8f3529"), Color("#5d2018"))
+		continue_btn = _create_cozy_button("Devam Et (Gün %d)" % GameState.day, Color("#8f3529"), Color("#5d2018"), "door")
 		continue_btn.anchor_left = 0.695
 		continue_btn.anchor_top = 0.914
 		continue_btn.anchor_right = 0.895
@@ -213,7 +215,7 @@ func _build_ui() -> void:
 	code_popup.add_child(cp_vb)
 
 	var cp_title: Label = Label.new()
-	cp_title.text = "🔄 Başka Bilgisayardan (Mac / PC) Kayıt Kodu Yükle"
+	cp_title.text = "Başka Cihazdan (Telefon / Mac / PC) Kayıt Kodu Yükle"
 	cp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cp_title.add_theme_font_size_override("font_size", 19)
 	cp_title.add_theme_color_override("font_color", Color("#2d4c63"))
@@ -233,13 +235,13 @@ func _build_ui() -> void:
 	cp_hb.add_theme_constant_override("separation", 14)
 	cp_vb.add_child(cp_hb)
 
-	var load_b: Button = _create_cozy_button("✅ Kliniğime Gir", Color("#5f783d"), Color("#3c4e24"))
+	var load_b: Button = _create_cozy_button("✓ Kliniğime Gir", Color("#5f783d"), Color("#3c4e24"))
 	load_b.pressed.connect(func() -> void:
 		if GameState.import_save_code(code_input.text):
 			SoundManager.play_unlock()
 			get_tree().change_scene_to_file("res://scenes/ClinicMain.tscn")
 		else:
-			code_msg_lbl.text = "⚠️ Geçersiz kod! ETK1: ile başlayan kodu kontrol et."
+			code_msg_lbl.text = "! Geçersiz kod! ETK1: ile başlayan kodu kontrol et."
 	)
 	cp_hb.add_child(load_b)
 
@@ -247,9 +249,11 @@ func _build_ui() -> void:
 	close_b.pressed.connect(func() -> void: code_popup.visible = false)
 	cp_hb.add_child(close_b)
 
-func _create_cozy_button(label_text: String, bg_col: Color, border_col: Color) -> Button:
+func _create_cozy_button(label_text: String, bg_col: Color, border_col: Color, icon_name: String = "") -> Button:
 	var btn := Button.new()
 	btn.text = label_text
+	if icon_name != "":
+		btn.icon = UIIconsScript.get_icon(icon_name, 20)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.add_theme_font_size_override("font_size", 17)
 	btn.add_theme_color_override("font_color", Color("#fff9ee"))
@@ -288,10 +292,10 @@ func _toggle_outfit() -> void:
 	SoundManager.play_click()
 	if selected_outfit == "casual":
 		selected_outfit = "scrubs"
-		outfit_btn.text = "🩺 Klinik Önlüğü"
+		outfit_btn.text = "Kıyafet: Önlük"
 	else:
 		selected_outfit = "casual"
-		outfit_btn.text = "👕 Günlük Stil"
+		outfit_btn.text = "Kıyafet: Günlük"
 	_apply_outfit()
 
 func _apply_outfit() -> void:
