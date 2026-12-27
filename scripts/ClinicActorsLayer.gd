@@ -44,7 +44,25 @@ var cat_hover: bool = false
 
 func _ready() -> void:
 	rng.randomize()
-	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func try_pet_cat_at(pos: Vector2) -> bool:
+	var cat_pt: Vector2 = _get_cat_screen_pos() + Vector2(0.0, -14.0)
+	if pos.distance_to(cat_pt) <= 32.0:
+		cat_is_sleeping = false
+		cat_jump_offset = 14.0
+		cat_heart_timer = 1.6
+		emit_signal("cat_petted")
+		return true
+	return false
+
+func update_cat_hover(pos: Vector2) -> bool:
+	var cat_pt: Vector2 = _get_cat_screen_pos() + Vector2(0.0, -14.0)
+	var near_cat: bool = pos.distance_to(cat_pt) <= 28.0
+	if near_cat != cat_hover:
+		cat_hover = near_cat
+		queue_redraw()
+	return near_cat
 
 func set_drawn_map_rect(r: Rect2) -> void:
 	map_rect = r
@@ -348,8 +366,8 @@ func _draw_cat(feet_pos: Vector2) -> void:
 	if font:
 		if cat_heart_timer > 0.0:
 			var rise: float = (1.6 - cat_heart_timer) * 18.0
-			draw_string(font, head_c + Vector2(-22.0, -16.0 - rise), "♥ Mırrr!", HORIZONTAL_ALIGNMENT_CENTER, 56.0, 14, Color("#b83227"))
+			draw_string(font, head_c + Vector2(-22.0, -16.0 - rise), "Mırrr! +", HORIZONTAL_ALIGNMENT_CENTER, 56.0, 14, Color("#b83227"))
 		elif cat_is_sleeping:
 			draw_string(font, head_c + Vector2(-14.0, -15.0), "Zzz...", HORIZONTAL_ALIGNMENT_CENTER, 36.0, 12, Color("#5b4636"))
 		elif cat_hover:
-			draw_string(font, head_c + Vector2(-28.0, -15.0), "♥ " + GameState.cat_name, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 12, Color("#8e2c22"))
+			draw_string(font, head_c + Vector2(-28.0, -15.0), GameState.cat_name, HORIZONTAL_ALIGNMENT_CENTER, 64.0, 12, Color("#8e2c22"))

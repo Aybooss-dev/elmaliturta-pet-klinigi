@@ -34,12 +34,21 @@ func _build_ui() -> void:
 	bg_color.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg_color)
 
-	# Ana illüstrasyon görseli
+	# Ana illüstrasyon görseli — AspectRatioContainer içinde olduğu için dikey telefonda bile tüm çerçeve ve butonlar çizime %100 kilitlenir!
+	var aspect_box := AspectRatioContainer.new()
+	aspect_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	aspect_box.ratio = 1448.0 / 1086.0
+	aspect_box.stretch_mode = AspectRatioContainer.STRETCH_FIT
+	add_child(aspect_box)
+
+	var art_root := Control.new()
+	aspect_box.add_child(art_root)
+
 	bg_rect = TextureRect.new()
 	bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	add_child(bg_rect)
+	bg_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	art_root.add_child(bg_rect)
 
 	# Erkek seçildiğinde sol karttaki orijinal elma tikini nazikçe örten kağıt dokusu yaması
 	left_apple_cover = ColorRect.new()
@@ -49,9 +58,9 @@ func _build_ui() -> void:
 	left_apple_cover.anchor_right = 0.456
 	left_apple_cover.anchor_bottom = 0.312
 	left_apple_cover.visible = false
-	add_child(left_apple_cover)
+	art_root.add_child(left_apple_cover)
 
-	# Erkek seçildiğinde sağ kartın sağ üstünde beliren kırmızı elma onay rozeti
+	# Erkek seçildiğinde sağ kartın sağ üstünde beliren kırmızı elma onay rozeti (WebGL uyumlu ikonlu!)
 	right_apple_badge = Panel.new()
 	right_apple_badge.anchor_left = 0.785
 	right_apple_badge.anchor_top = 0.225
@@ -63,16 +72,13 @@ func _build_ui() -> void:
 	apple_style.border_color = Color("#5a2d1c")
 	apple_style.set_border_width_all(3)
 	right_apple_badge.add_theme_stylebox_override("panel", apple_style)
-	var check_lbl := Label.new()
-	check_lbl.text = "✓"
-	check_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	check_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	check_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	check_lbl.add_theme_font_size_override("font_size", 34)
-	check_lbl.add_theme_color_override("font_color", Color("#fff8eb"))
-	right_apple_badge.add_child(check_lbl)
+	var check_ic := TextureRect.new()
+	check_ic.texture = UIIconsScript.get_icon("check", 28)
+	check_ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	check_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	right_apple_badge.add_child(check_ic)
 	right_apple_badge.visible = false
-	add_child(right_apple_badge)
+	art_root.add_child(right_apple_badge)
 
 	# Seçim çerçevesi stili
 	var frame_style := StyleBoxFlat.new()
@@ -89,7 +95,7 @@ func _build_ui() -> void:
 	female_frame.anchor_bottom = 0.888
 	female_frame.add_theme_stylebox_override("panel", frame_style)
 	female_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(female_frame)
+	art_root.add_child(female_frame)
 
 	var female_btn := Button.new()
 	female_btn.anchor_left = 0.132
@@ -100,7 +106,7 @@ func _build_ui() -> void:
 	female_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	female_btn.focus_mode = Control.FOCUS_NONE
 	female_btn.pressed.connect(func(): _select_gender("female"))
-	add_child(female_btn)
+	art_root.add_child(female_btn)
 
 	# Erkek seçim çerçevesi ve tıklama alanı
 	male_frame = Panel.new()
@@ -110,7 +116,7 @@ func _build_ui() -> void:
 	male_frame.anchor_bottom = 0.888
 	male_frame.add_theme_stylebox_override("panel", frame_style)
 	male_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(male_frame)
+	art_root.add_child(male_frame)
 
 	var male_btn := Button.new()
 	male_btn.anchor_left = 0.512
@@ -121,7 +127,7 @@ func _build_ui() -> void:
 	male_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	male_btn.focus_mode = Control.FOCUS_NONE
 	male_btn.pressed.connect(func(): _select_gender("male"))
-	add_child(male_btn)
+	art_root.add_child(male_btn)
 
 	# Üst sol boşluk: Kıyafet değiştirme butonu
 	outfit_btn = _create_cozy_button("Kıyafet: Günlük", Color("#6b7f46"), Color("#4b5b2f"), "cross")
@@ -179,17 +185,17 @@ func _build_ui() -> void:
 		continue_btn.pressed.connect(_continue_saved_game)
 		add_child(continue_btn)
 
-	# Alt orta: Görseldeki "Kliniğe başla" butonunun tam üzerini kaplayan tıklama alanı
+	# Alt orta: Görseldeki "Kliniğe başla" butonunun tam üzerini kaplayan tıklama alanı (art_root içinde!)
 	var start_btn := Button.new()
 	start_btn.anchor_left = 0.33
-	start_btn.anchor_top = 0.90
+	start_btn.anchor_top = 0.895
 	start_btn.anchor_right = 0.67
-	start_btn.anchor_bottom = 0.99
+	start_btn.anchor_bottom = 0.992
 	start_btn.flat = true
 	start_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	start_btn.tooltip_text = "Yeni kliniğine doğru yola çık!"
 	start_btn.pressed.connect(_on_start_pressed)
-	add_child(start_btn)
+	art_root.add_child(start_btn)
 
 	# Kayıt kodu yapıştırma penceresi
 	code_popup = PanelContainer.new()
@@ -235,7 +241,7 @@ func _build_ui() -> void:
 	cp_hb.add_theme_constant_override("separation", 14)
 	cp_vb.add_child(cp_hb)
 
-	var load_b: Button = _create_cozy_button("✓ Kliniğime Gir", Color("#5f783d"), Color("#3c4e24"))
+	var load_b: Button = _create_cozy_button("Kliniğime Gir »", Color("#5f783d"), Color("#3c4e24"), "check")
 	load_b.pressed.connect(func() -> void:
 		if GameState.import_save_code(code_input.text):
 			SoundManager.play_unlock()

@@ -115,6 +115,12 @@ static func get_icon(name: String, sz: int = 22) -> ImageTexture:
 					img.set_pixel(x, y, Color("#fff8e7"))
 				elif dx > 0.24 and dist <= 0.82 and dist >= 0.62 and absf(dy) < 0.52:
 					img.set_pixel(x, y, Color("#b8e986"))
+			elif name == "check":
+				# Pürüzsüz beyaz onay tiki
+				var d1: float = absf((dy - 0.10) - (dx + 0.22) * 0.95)
+				var d2: float = absf((dy - 0.28) + (dx - 0.02) * 1.15)
+				if (dx >= -0.52 and dx <= -0.02 and d1 < 0.18) or (dx >= -0.06 and dx <= 0.58 and d2 < 0.18):
+					img.set_pixel(x, y, Color("#fff9ee"))
 
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
 	_cache[key] = tex

@@ -229,15 +229,15 @@ func _build_overlay_ui() -> void:
 	upgrade_btn.pressed.connect(_on_upgrade_pressed)
 	top_hb.add_child(upgrade_btn)
 
-	# Mobil ve Masaüstü Uyumlu Dokunmatik 3D Kamera Döndürme Butonları!
-	cam_left_btn = _make_btn("◄", Color(0.36, 0.26, 0.18, 0.88), Color("#3b2617"), 18)
+	# Mobil ve Masaüstü Uyumlu Dokunmatik 3D Kamera Döndürme Butonları (WebGL uyumlu « » sembolleri!)
+	cam_left_btn = _make_btn("«", Color(0.36, 0.26, 0.18, 0.88), Color("#3b2617"), 20)
 	cam_left_btn.anchor_left = 0.02
 	cam_left_btn.anchor_top = 0.78
 	cam_left_btn.anchor_right = 0.10
 	cam_left_btn.anchor_bottom = 0.88
 	add_child(cam_left_btn)
 
-	cam_right_btn = _make_btn("►", Color(0.36, 0.26, 0.18, 0.88), Color("#3b2617"), 18)
+	cam_right_btn = _make_btn("»", Color(0.36, 0.26, 0.18, 0.88), Color("#3b2617"), 20)
 	cam_right_btn.anchor_left = 0.90
 	cam_right_btn.anchor_top = 0.78
 	cam_right_btn.anchor_right = 0.98
@@ -330,11 +330,11 @@ func refresh_room_ui() -> void:
 		upgrade_btn.visible = false
 		station_btn.visible = false
 		ward_box.visible = false
-		sub_hint_lbl.text = "Oda Tozlu! Zemindeki toz kümelerine dokunarak süpür (Kalan: %d) • Ekranı kaydırarak veya ◄ ► ile kamerayı çevir" % dust_positions.size()
+		sub_hint_lbl.text = "Oda Tozlu! Zemindeki toz kümelerine dokunarak süpür (Kalan: %d) • Ekranı kaydırarak veya « » ile kamerayı çevir" % dust_positions.size()
 	else:
 		upgrade_btn.visible = true
 		if lvl >= 5:
-			upgrade_btn.text = "★ Maks. Sv."
+			upgrade_btn.text = "Maks. Sv."
 			upgrade_btn.disabled = true
 		else:
 			var up_cost: int = int(r["upgrade_cost"])
@@ -354,7 +354,7 @@ func refresh_room_ui() -> void:
 				station_btn.text = "%s — Masaya Yürü & Tedaviye Başla" % room_patient_label
 			else:
 				station_btn.visible = false
-			sub_hint_lbl.text = "Zemine dokunarak 3D odada yürü • Kaydırarak veya ◄ ► ile kamerayı çevir • Kedin %s'ya dokunarak sev!" % GameState.cat_name
+			sub_hint_lbl.text = "Zemine dokunarak 3D odada yürü • Kaydırarak veya « » ile kamerayı çevir • Kedin %s'ya dokunarak sev!" % GameState.cat_name
 
 func _rebuild_ward_beds_ui() -> void:
 	for ch: Node in ward_box.get_children():
@@ -418,7 +418,7 @@ func _rebuild_ward_beds_ui() -> void:
 			var need: String = String(b["need"])
 
 			if rec >= 100.0:
-				var dis_btn: Button = _make_btn("✓ Taburcu Et", Color("#4d7c32"), Color("#2e4d1c"), 13, "coin")
+				var dis_btn: Button = _make_btn("Taburcu Et", Color("#4d7c32"), Color("#2e4d1c"), 13, "check")
 				dis_btn.pressed.connect(func() -> void:
 					_walk_doctor_3d_to(Vector3(bx, 0.0, 0.05), func() -> void: _discharge_bed(idx))
 				)
@@ -428,7 +428,7 @@ func _rebuild_ward_beds_ui() -> void:
 				if need == "serum":
 					need_txt = "Serum Kontrol (+%38)"
 				elif need == "love":
-					need_txt = "♥ Başını Okşa (+%38)"
+					need_txt = "Başını Okşa (+%38)"
 				var care_btn: Button = _make_btn(need_txt, Color("#b85d28"), Color("#753714"), 12, "paw")
 				care_btn.pressed.connect(func() -> void:
 					_walk_doctor_3d_to(Vector3(bx, 0.0, 0.05), func() -> void: _care_bed(idx))
@@ -444,20 +444,20 @@ func _rebuild_ward_beds_ui() -> void:
 func _care_bed(idx: int) -> void:
 	if GameState.care_ward_bed(idx):
 		SoundManager.play_heal_tick(1.1)
-		emit_signal("floating_message_requested", "♥ Yatak %d bakımı yapıldı, iyileşme hızlandı!" % (idx + 1), Color("#4e7a27"))
+		emit_signal("floating_message_requested", "+ Yatak %d bakımı yapıldı, iyileşme hızlandı!" % (idx + 1), Color("#4e7a27"))
 		refresh_room_ui()
 
 func _discharge_bed(idx: int) -> void:
 	var res: Dictionary = GameState.discharge_ward_bed(idx)
 	if not res.is_empty():
 		SoundManager.play_coin()
-		emit_signal("floating_message_requested", "✓ %s sağlıkla taburcu oldu! (+%d Altın  +%d İtibar)" % [String(res["pet"]), int(res["gold"]), int(res["rep"])], Color("#4e7a27"))
+		emit_signal("floating_message_requested", "+ %s sağlıkla taburcu oldu! (+%d Altın  +%d İtibar)" % [String(res["pet"]), int(res["gold"]), int(res["rep"])], Color("#4e7a27"))
 		refresh_room_ui()
 
 func _on_upgrade_pressed() -> void:
 	if GameState.upgrade_room(current_room_id):
 		SoundManager.play_unlock()
-		emit_signal("floating_message_requested", "★ Oda ekipmanları geliştirildi! (+5 İtibar)", Color("#4d7a2b"))
+		emit_signal("floating_message_requested", "+ Oda ekipmanları geliştirildi! (+5 İtibar)", Color("#4d7a2b"))
 		refresh_room_ui()
 
 func _on_station_pressed() -> void:
@@ -608,7 +608,7 @@ func _sweep_dust_at(idx: int) -> void:
 			r["clean_cost"] = 0
 		GameState.clean_room(current_room_id)
 		r["clean_cost"] = saved_cost
-		emit_signal("floating_message_requested", "★ 3D Odayı gezerek tertemiz süpürdün! (+2 İtibar)", Color("#4d7a2b"))
+		emit_signal("floating_message_requested", "+ 3D Odayı gezerek tertemiz süpürdün! (+2 İtibar)", Color("#4d7a2b"))
 	refresh_room_ui()
 
 # Hem Telefon Dokunmatik (Tap = Yürü, Kaydır = Kamerayı Çevir) Hem Fare Uyumlu Giriş!

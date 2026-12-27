@@ -614,7 +614,7 @@ func _build_modals() -> void:
 	ach_modal.add_child(ac_vbox)
 
 	var ac_title: Label = Label.new()
-	ac_title.text = "★ Klinik Kazanımları ve Hekimlik Rozetleri"
+	ac_title.text = "Klinik Kazanımları ve Hekimlik Rozetleri"
 	ac_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ac_title.add_theme_font_size_override("font_size", 22)
 	ac_title.add_theme_color_override("font_color", Color("#962f23"))
@@ -674,7 +674,7 @@ func _build_modals() -> void:
 	copy_btn.pressed.connect(func() -> void:
 		DisplayServer.clipboard_set(sync_export_box.text)
 		SoundManager.play_heal_tick(1.1)
-		sync_status_lbl.text = "✓ Kayıt kodu kopyalandı!"
+		sync_status_lbl.text = "Kayıt kodu kopyalandı!"
 	)
 	exp_row.add_child(copy_btn)
 
@@ -692,13 +692,13 @@ func _build_modals() -> void:
 	sync_import_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	imp_row.add_child(sync_import_box)
 
-	var load_code_btn: Button = _make_btn("✓ Yükle", Color("#5f783d"), Color("#3c4e24"), 14)
+	var load_code_btn: Button = _make_btn("Yükle »", Color("#5f783d"), Color("#3c4e24"), 14, "check")
 	load_code_btn.pressed.connect(func() -> void:
 		if GameState.import_save_code(sync_import_box.text):
 			SoundManager.play_unlock()
 			_close_modals()
 			_exit_room_to_map()
-			_spawn_floating_text("✓ Klinik Kaydı Başarıyla Yüklendi!", Color("#4e7a27"))
+			_spawn_floating_text("Klinik Kaydı Başarıyla Yüklendi!", Color("#4e7a27"))
 		else:
 			sync_status_lbl.text = "! Geçersiz kayıt kodu!"
 	)
@@ -781,6 +781,7 @@ func _on_overlay_gui_input(event: InputEvent) -> void:
 	var map_rect: Rect2 = _get_drawn_map_rect()
 	if event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		var over_cat: bool = bool(actors_layer.call("update_cat_hover", mm.position))
 		var found: String = ""
 		for r_key: Variant in ROOM_POLYGONS.keys():
 			var room_id: String = String(r_key)
@@ -790,11 +791,13 @@ func _on_overlay_gui_input(event: InputEvent) -> void:
 				break
 		if found != hovered_room:
 			hovered_room = found
-			overlay_canvas.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if found != "" else Control.CURSOR_ARROW
 			overlay_canvas.queue_redraw()
+		overlay_canvas.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if (found != "" or over_cat) else Control.CURSOR_ARROW
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			if bool(actors_layer.call("try_pet_cat_at", mb.position)):
+				return
 			for r_key: Variant in ROOM_POLYGONS.keys():
 				var room_id: String = String(r_key)
 				var poly: PackedVector2Array = _get_room_screen_polygon(room_id, map_rect)
@@ -851,7 +854,7 @@ func _on_unlock_room_confirmed() -> void:
 		SoundManager.play_unlock()
 		var target_r: String = pending_unlock_room
 		_close_modals()
-		_spawn_floating_text("✓ Oda Kilidi Açıldı! Şimdi içerideki tozları süpür!", Color("#5f783d"))
+		_spawn_floating_text("+ Oda Kilidi Açıldı! Şimdi içerideki tozları süpür!", Color("#5f783d"))
 		_enter_3d_room(target_r)
 
 func _layout_room_overlays() -> void:
@@ -876,9 +879,9 @@ func _refresh_all() -> void:
 	var ward_occ: int = GameState.get_occupied_ward_count()
 	var ward_txt: String = " • Yatan %d/3" % ward_occ if bool(GameState.rooms["ward"]["cleaned"]) else ""
 	if is_portrait_mode:
-		hud_info_lbl.text = "Gün %d • %d Altın • ★ %d" % [GameState.day, GameState.coins, GameState.reputation]
+		hud_info_lbl.text = "Gün %d • %d Altın • %d İtibar" % [GameState.day, GameState.coins, GameState.reputation]
 	else:
-		hud_info_lbl.text = "%s • Gün %d • %d Altın • ★ %d%s" % [
+		hud_info_lbl.text = "%s • Gün %d • %d Altın • %d İtibar%s" % [
 			GameState.doctor_name,
 			GameState.day,
 			GameState.coins,
@@ -925,7 +928,7 @@ func _refresh_all() -> void:
 	elif not bool(GameState.rooms["ultrasound"]["unlocked"]):
 		quest_banner_lbl.text = "Hedef: Son kilitli oda olan 'Ultrason'u (320 Altın) açarak Başhekim rozetini kazan!"
 	else:
-		quest_banner_lbl.text = "★ Elmalıturta Pet Kliniği tam kapasite! Odaların içine girip gezebilir ve tüm kazanımları tamamlayabilirsin!"
+		quest_banner_lbl.text = "Elmalıturta Pet Kliniği tam kapasite! Odaların içine girip gezebilir ve tüm kazanımları tamamlayabilirsin!"
 
 	if GameState.is_clinic_ready_for_patients() and not first_patient_spawned and waiting_patients.is_empty():
 		_spawn_patient(true)
@@ -993,7 +996,7 @@ func _on_achievement_unlocked(_ach_id: String, ach_data: Dictionary) -> void:
 	card.add_child(vb)
 
 	var t_lbl: Label = Label.new()
-	t_lbl.text = "★ YENİ KAZANIM: %s (+%d Altın!)" % [String(ach_data["title"]), bonus]
+	t_lbl.text = "YENİ KAZANIM: %s (+%d Altın!)" % [String(ach_data["title"]), bonus]
 	t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t_lbl.add_theme_font_size_override("font_size", 18)
 	t_lbl.add_theme_color_override("font_color", Color("#9c3022"))
@@ -1042,7 +1045,7 @@ func _open_achievements_modal() -> void:
 		hb.add_child(vb)
 
 		var tl: Label = Label.new()
-		var prefix: String = "✓ " if earned else ""
+		var prefix: String = "[Açık] " if earned else ""
 		tl.text = "%s%s (Ödül: +%d Altın)" % [prefix, String(info["title"]), int(info["bonus"])]
 		tl.add_theme_font_size_override("font_size", 16)
 		tl.add_theme_color_override("font_color", Color("#8e2c21") if earned else Color("#6b5c4c"))
@@ -1120,6 +1123,7 @@ func _rebuild_patient_cards() -> void:
 		var info: Label = Label.new()
 		info.text = "Hasta kabulüne başlamak için haritadan Resepsiyon ve Muayene Odası'nın içine girip tozları süpür."
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.custom_minimum_size = Vector2(maxf(size.x - 64.0, 300.0) if is_portrait_mode else 0.0, 0.0)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		info.add_theme_color_override("font_color", Color("#5e4632"))
@@ -1130,6 +1134,7 @@ func _rebuild_patient_cards() -> void:
 		var empty_lbl: Label = Label.new()
 		empty_lbl.text = "Şu an bekleyen hasta yok. Kapı çanı çaldığında yeni bir dostumuz gelecek!"
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.custom_minimum_size = Vector2(maxf(size.x - 64.0, 300.0) if is_portrait_mode else 0.0, 0.0)
 		empty_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty_lbl.add_theme_color_override("font_color", Color("#5e4632"))
@@ -1192,7 +1197,7 @@ func _handle_patient_card_pressed(patient_idx: int) -> void:
 				waiting_patients.remove_at(patient_idx)
 				_rebuild_patient_cards()
 				room_interior_view.call("refresh_room_ui")
-				_spawn_floating_text("✓ %s, Yatak %d'e yatırıldı!" % [String(p["pet"]), bed_i + 1], Color("#5f783d"))
+				_spawn_floating_text("+ %s, Yatak %d'e yatırıldı!" % [String(p["pet"]), bed_i + 1], Color("#5f783d"))
 		else:
 			_spawn_floating_text("! Yatar Hasta Odası'ndaki 3 yatak da dolu!", Color("#a3382b"))
 	else:
@@ -1228,7 +1233,7 @@ func _on_interior_admit_to_ward() -> void:
 		waiting_patients.remove_at(found_idx)
 		_rebuild_patient_cards()
 		room_interior_view.call("refresh_room_ui")
-		_spawn_floating_text("✓ %s, Yatak %d'e kabul edildi!" % [String(p["pet"]), bed_i + 1], Color("#5f783d"))
+		_spawn_floating_text("+ %s, Yatak %d'e kabul edildi!" % [String(p["pet"]), bed_i + 1], Color("#5f783d"))
 
 func _open_treatment_modal(patient_idx: int) -> void:
 	if patient_idx < 0 or patient_idx >= waiting_patients.size():
@@ -1277,7 +1282,7 @@ func _on_minigame_completed() -> void:
 	p["_calculated_gold"] = final_gold
 	p["_calculated_rep"] = final_rep
 	treat_action_btn.disabled = false
-	treat_action_btn.text = "Taburcu Et (+%d Altın  +%d ★)" % [final_gold, final_rep]
+	treat_action_btn.text = "Taburcu Et (+%d Altın  +%d İtibar)" % [final_gold, final_rep]
 
 	if GameState.has_free_ward_bed():
 		var ward_gold: int = int(round(float(final_gold) * 1.5))
@@ -1300,7 +1305,7 @@ func _on_transfer_treated_to_ward() -> void:
 		modal_backdrop.visible = false
 		treat_modal.visible = false
 		_enter_3d_room("ward")
-		_spawn_floating_text("✓ Hasta Yatar Hasta Odası (Yatak %d)'e alındı!" % (bed_i + 1), Color("#5f783d"))
+		_spawn_floating_text("+ Hasta Yatar Hasta Odası (Yatak %d)'e alındı!" % (bed_i + 1), Color("#5f783d"))
 
 func _on_discharge_pressed() -> void:
 	if not minigame_done or active_patient_index < 0 or active_patient_index >= waiting_patients.size():
@@ -1314,7 +1319,7 @@ func _on_discharge_pressed() -> void:
 	modal_backdrop.visible = false
 	treat_modal.visible = false
 	GameState.add_reward(gold, rep)
-	_spawn_floating_text("+%d Altın  ★ +%d İtibar — Hasta Mutlu Taburcu Oldu!" % [gold, rep], Color("#4e7a27"))
+	_spawn_floating_text("+%d Altın  +%d İtibar — Hasta Mutlu Taburcu Oldu!" % [gold, rep], Color("#4e7a27"))
 
 func _pet_mascot_cat() -> void:
 	SoundManager.play_purr()
@@ -1325,9 +1330,9 @@ func _pet_mascot_cat() -> void:
 		GameState.reputation += 1
 		GameState.save_game()
 		_refresh_all()
-		_spawn_floating_text("♥ %s mırladı: Mırrr! (+5 Altın Uğur Bonusu)" % GameState.cat_name, Color("#a3382b"))
+		_spawn_floating_text("%s mırladı: Mırrr! (+5 Altın Uğur Bonusu)" % GameState.cat_name, Color("#a3382b"))
 	else:
-		_spawn_floating_text("♥ %s keyifle mırlıyor... Mırrr!" % GameState.cat_name, Color("#8a3a2b"))
+		_spawn_floating_text("%s keyifle mırlıyor... Mırrr!" % GameState.cat_name, Color("#8a3a2b"))
 
 func _spawn_floating_text(msg: String, col: Color) -> void:
 	var slot: int = active_toasts
