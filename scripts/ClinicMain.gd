@@ -57,53 +57,276 @@ const ROOM_POLYGONS: Dictionary = {
 	}
 }
 
+const FORM_THEMES: Dictionary = {
+	"pisi_pisi": {
+		"badge": "YABANCI CİSİM FORMU",
+		"urgency": "Öncelikli",
+		"card_bg": "#fff7ec",
+		"card_border": "#d68910",
+		"modal_bg": "#fdf6ea",
+		"modal_border": "#b9770e",
+		"accent": "#9c640c",
+		"btn_bg": "#c87a19",
+		"btn_border": "#7e4a0b",
+		"btn_label": "Cımbızla Müdahale Et"
+	},
+	"bandage": {
+		"badge": "PANSUMAN & SARGI FORMU",
+		"urgency": "Normal",
+		"card_bg": "#fff5f2",
+		"card_border": "#cd6155",
+		"modal_bg": "#fdf2ef",
+		"modal_border": "#a93226",
+		"accent": "#922b21",
+		"btn_bg": "#b03a2e",
+		"btn_border": "#6e2119",
+		"btn_label": "Yarayı Sar & Pansuman Yap"
+	},
+	"stethoscope": {
+		"badge": "KALP & SOLUNUM FORMU",
+		"urgency": "Özenli",
+		"card_bg": "#f3f9f1",
+		"card_border": "#58995b",
+		"modal_bg": "#eef7eb",
+		"modal_border": "#3d7a40",
+		"accent": "#2d6130",
+		"btn_bg": "#468249",
+		"btn_border": "#284f2a",
+		"btn_label": "Stetoskopla Muayene Et"
+	},
+	"dental": {
+		"badge": "DİŞ & AĞIZ BAKIM FORMU",
+		"urgency": "Estetik & Sağlık",
+		"card_bg": "#ebfbfa",
+		"card_border": "#26a69a",
+		"modal_bg": "#e4f8f7",
+		"modal_border": "#00897b",
+		"accent": "#00695c",
+		"btn_bg": "#00897b",
+		"btn_border": "#004d40",
+		"btn_label": "Diş Taşlarını Temizle"
+	},
+	"vaccine": {
+		"badge": "AŞI & HASSAS DOZ FORMU",
+		"urgency": "Koruyucu",
+		"card_bg": "#eef5fd",
+		"card_border": "#4a89dc",
+		"modal_bg": "#e8f1fc",
+		"modal_border": "#2e6da4",
+		"accent": "#1f4e79",
+		"btn_bg": "#357ebd",
+		"btn_border": "#1d4b75",
+		"btn_label": "Doz Ayarla & Aşı Yap"
+	},
+	"thermometer_fever": {
+		"badge": "ACİL ATEŞ & KOMPRES FORMU",
+		"urgency": "ACİL VAKA!",
+		"card_bg": "#fff1eb",
+		"card_border": "#e74c3c",
+		"modal_bg": "#fdece6",
+		"modal_border": "#c0392b",
+		"accent": "#a93226",
+		"btn_bg": "#d35400",
+		"btn_border": "#873600",
+		"btn_label": "Ateşi Ölç & Düşür"
+	},
+	"flea_bath": {
+		"badge": "PARAZİT & KÖPÜK BANYOSU",
+		"urgency": "Kaşıntılı!",
+		"card_bg": "#f5f0ff",
+		"card_border": "#8e6cef",
+		"modal_bg": "#efe9fc",
+		"modal_border": "#6c47d9",
+		"accent": "#512da8",
+		"btn_bg": "#7c55e6",
+		"btn_border": "#482999",
+		"btn_label": "Damla & Köpük Banyosu"
+	},
+	"xray_bone": {
+		"badge": "RÖNTGEN & ORTOPEDİ FORMU",
+		"urgency": "ACİL KIRIK!",
+		"card_bg": "#edf3f8",
+		"card_border": "#2980b9",
+		"modal_bg": "#e6eff7",
+		"modal_border": "#1b4f72",
+		"accent": "#154360",
+		"btn_bg": "#1f618d",
+		"btn_border": "#103652",
+		"btn_label": "Röntgen Çek & Atelle"
+	},
+	"ultrasound_scan": {
+		"badge": "CANLI ULTRASON FORMU",
+		"urgency": "Uzmanlık",
+		"card_bg": "#eaf9fd",
+		"card_border": "#00acc1",
+		"modal_bg": "#e3f6fb",
+		"modal_border": "#00838f",
+		"accent": "#006064",
+		"btn_bg": "#0097a7",
+		"btn_border": "#005662",
+		"btn_label": "Ultrason Probuyla Tara"
+	},
+	"microscope": {
+		"badge": "LABORATUVAR TAHLİL FORMU",
+		"urgency": "Analiz",
+		"card_bg": "#eef8f0",
+		"card_border": "#43a047",
+		"modal_bg": "#e8f5ea",
+		"modal_border": "#2e7d32",
+		"accent": "#1b5e20",
+		"btn_bg": "#388e3c",
+		"btn_border": "#1e5220",
+		"btn_label": "Mikroskopta İncele"
+	},
+	"inpatient_direct": {
+		"badge": "YATAR HASTA YATIŞ FORMU",
+		"urgency": "Yoğun Bakım",
+		"card_bg": "#fdf5e6",
+		"card_border": "#8d6e63",
+		"modal_bg": "#fbf3e3",
+		"modal_border": "#6e472b",
+		"accent": "#5d4037",
+		"btn_bg": "#795548",
+		"btn_border": "#4e342e",
+		"btn_label": "Yatağa Yatır"
+	}
+}
+
 const PATIENT_CASES: Array[Dictionary] = [
+	{
+		"room": "exam",
+		"minigame": "thermometer_fever",
+		"pet": "Tarçın (Yavru Tekir)",
+		"symptom": "Kulakları ateş gibi yanıyor ve halsiz! Dijital dereceyle ateşini ölçüp buz kompresi yapmalıyız.",
+		"base_reward": 52,
+		"rep": 5
+	},
+	{
+		"room": "exam",
+		"minigame": "dental",
+		"pet": "Köpük (Maltese Terrier)",
+		"symptom": "Dişlerinde yoğun sarı tartar birikmiş, sert mama yiyemiyor. Diş fırçalama ve florür parlatma lazım!",
+		"base_reward": 50,
+		"rep": 4
+	},
+	{
+		"room": "exam",
+		"minigame": "vaccine",
+		"pet": "Mochi (Scottish Fold)",
+		"symptom": "Karma aşı ve vitamin günü geldi! Ürkütmeden yeşil sakinleşme anında dozu kilitleyip şırıngayı uygula.",
+		"base_reward": 48,
+		"rep": 4
+	},
+	{
+		"room": "exam",
+		"minigame": "flea_bath",
+		"pet": "Çakıl (Jack Russell)",
+		"symptom": "Orman gezisinden sonra durmadan kaşınıyor! Pirelere bitkisel damla damlatıp lavantalı köpük banyosu yaptır.",
+		"base_reward": 54,
+		"rep": 5
+	},
+	{
+		"room": "exam",
+		"minigame": "xray_bone",
+		"pet": "Bisküvi (Corgi)",
+		"symptom": "Merdivenden atlarken ön patisini burktu; taşınabilir röntgenle kırık hattını bulup 3 atel klipsini sabitle!",
+		"base_reward": 58,
+		"rep": 5
+	},
 	{
 		"room": "exam",
 		"minigame": "pisi_pisi",
 		"pet": "Pamuk (Van Kedisi)",
 		"symptom": "Bahçede otların arasında koşarken patisine sinsi bir Pisi Pisi Otu batmış! Topallayarak yardım bekliyor.",
-		"base_reward": 42,
+		"base_reward": 45,
 		"rep": 4
 	},
 	{
 		"room": "exam",
 		"minigame": "stethoscope",
 		"pet": "Badem (Yavru Golden)",
-		"symptom": "Sabah mamasını yememiş ve biraz halsiz; stetoskopla kalp ve akciğer dinlemesi lazım.",
-		"base_reward": 44,
-		"rep": 3
-	},
-	{
-		"room": "exam",
-		"minigame": "pisi_pisi",
-		"pet": "Karamel (Cocker)",
-		"symptom": "Sahil yürüyüşünde arka patisinin parmak arasına kuru pisi pisi otu kaçmış, çıkarılıp sarılmalı.",
+		"symptom": "Sabah mamasını yememiş ve biraz hırıltılı soluyor; stetoskopla kalp ve akciğer dinlemesi lazım.",
 		"base_reward": 46,
 		"rep": 4
 	},
 	{
 		"room": "exam",
 		"minigame": "bandage",
-		"pet": "Tarçın (Cüce Tavşan)",
+		"pet": "Pofuduk (Cüce Tavşan)",
 		"symptom": "Ön patisinde hafif sıyrık ve tozlanma var; antiseptik temizlik ve yumuşak sargı gerekiyor.",
-		"base_reward": 40,
+		"base_reward": 44,
 		"rep": 3
+	},
+	{
+		"room": "exam",
+		"minigame": "dental",
+		"pet": "Karamel (Cocker)",
+		"symptom": "Nefesi biraz ağırlaşmış ve arka azı dişlerinde plak var; ultrasonik fırçalama ve cila gerekiyor.",
+		"base_reward": 52,
+		"rep": 4
+	},
+	{
+		"room": "exam",
+		"minigame": "thermometer_fever",
+		"pet": "Mırnav (British Shorthair)",
+		"symptom": "Üşütmüş ve burnu kuru; ateşini kontrol edip soğuk jel kompresle rahatlatmamız şart.",
+		"base_reward": 50,
+		"rep": 4
+	},
+	{
+		"room": "exam",
+		"minigame": "vaccine",
+		"pet": "Limon (Sultan Papağanı)",
+		"symptom": "Tüy dökümü döneminde; hassas ölçekli güçlendirici vitamin enjeksiyonu yapılması gerekiyor.",
+		"base_reward": 49,
+		"rep": 4
+	},
+	{
+		"room": "exam",
+		"minigame": "flea_bath",
+		"pet": "Boncuk (Toy Poodle)",
+		"symptom": "Kıvırcık tüylerinin arasına bahçe keneleri saklanmış! Önce damla, sonra bol köpüklü banyo lazım.",
+		"base_reward": 55,
+		"rep": 5
 	},
 	{
 		"room": "lab",
 		"minigame": "microscope",
 		"pet": "Zeytin (Smokin Kedi)",
-		"symptom": "Tüylerinde bölgesel dökülme var; mikroskop merceğini odaklayıp bulguları işaretle!",
-		"base_reward": 82,
+		"symptom": "Tüylerinde bölgesel dökülme var; mikroskop merceğini odaklayıp mantar sporlarını işaretle!",
+		"base_reward": 86,
 		"rep": 5
 	},
 	{
 		"room": "lab",
 		"minigame": "microscope",
 		"pet": "Fındık (Sevimli Pug)",
-		"symptom": "Son günlerde çabuk yoruluyor; kan numunesini mikroskopta netleştirip incele!",
+		"symptom": "Son günlerde çabuk yoruluyor; kan numunesini mikroskopta netleştirip hücreleri incele!",
+		"base_reward": 92,
+		"rep": 6
+	},
+	{
+		"room": "lab",
+		"minigame": "vaccine",
+		"pet": "Lokum (Siyam Kedisi)",
+		"symptom": "Alerji testi sonucuna göre özel hazırlanan duyarsızlaştırma aşısının tam dozda uygulanması lazım.",
+		"base_reward": 94,
+		"rep": 6
+	},
+	{
+		"room": "lab",
+		"minigame": "thermometer_fever",
+		"pet": "Mars (Beagle)",
+		"symptom": "Enfeksiyon kaynaklı ani ateş yükselmesi var; laboratuvar gözleminde ateşini hızla düşürmeliyiz!",
 		"base_reward": 90,
+		"rep": 6
+	},
+	{
+		"room": "lab",
+		"minigame": "flea_bath",
+		"pet": "Gofret (Pomeranian)",
+		"symptom": "Deri kazıntısında yoğun dış parazit saptandı; medikal şampuanla köpük kürünü uygula!",
+		"base_reward": 95,
 		"rep": 6
 	},
 	{
@@ -123,20 +346,52 @@ const PATIENT_CASES: Array[Dictionary] = [
 		"rep": 12
 	},
 	{
-		"room": "ultrasound",
-		"minigame": "microscope",
-		"pet": "Şeftali (Sarman Anne Adayı)",
-		"symptom": "Yavruların sağlık kontrolü için ultrason frekansını odaklayıp kalp atışlarını işaretle!",
-		"base_reward": 145,
-		"rep": 8
+		"room": "ward",
+		"minigame": "inpatient_direct",
+		"pet": "Maya (Labrador)",
+		"symptom": "Bozuk bir şey yemiş; mide rahatlatıcı tedavi sonrası Yatar Hasta Odası'nda serum takibi gerekiyor.",
+		"base_reward": 185,
+		"rep": 11
+	},
+	{
+		"room": "ward",
+		"minigame": "inpatient_direct",
+		"pet": "Poyraz (Sibirya Kurdu)",
+		"symptom": "Sıvı kaybı var; serin ve sakin yatakta serum desteğiyle dinlenmesi şart.",
+		"base_reward": 200,
+		"rep": 12
 	},
 	{
 		"room": "ultrasound",
-		"minigame": "stethoscope",
-		"pet": "Korsan (Terrier)",
-		"symptom": "Heyecanlı ve hızlı nefes alıyor; hassas göğüs dinlemesi ve görüntüleme kontrolü lazım.",
+		"minigame": "ultrasound_scan",
+		"pet": "Şeftali (Sarman Anne Adayı)",
+		"symptom": "Yavruların sağlık kontrolü için ultrason probunu karında gezdirip 3 kalp atışını yakala!",
 		"base_reward": 155,
 		"rep": 9
+	},
+	{
+		"room": "ultrasound",
+		"minigame": "xray_bone",
+		"pet": "Korsan (Terrier)",
+		"symptom": "Bahçe duvarından atlarken arka bacağını incitmiş; dijital röntgen taraması ve ortopedik atel lazım!",
+		"base_reward": 165,
+		"rep": 10
+	},
+	{
+		"room": "ultrasound",
+		"minigame": "ultrasound_scan",
+		"pet": "Sütlaç (Ankara Kedisi)",
+		"symptom": "Yuttuğu küçük plastik topu bulmak için karın bölgesini ultrason probuyla detaylıca tara!",
+		"base_reward": 158,
+		"rep": 9
+	},
+	{
+		"room": "ultrasound",
+		"minigame": "xray_bone",
+		"pet": "Duman (Rus Mavisi)",
+		"symptom": "Pati tarak kemiğinde çatlak şüphesi var; röntgen merceğiyle kırığı bulup 3 noktadan sabitle!",
+		"base_reward": 168,
+		"rep": 10
 	}
 ]
 
@@ -165,6 +420,9 @@ var room_badges: Dictionary = {}
 var hovered_room: String = ""
 
 var waiting_patients: Array[Dictionary] = []
+var recent_minigames: Array[String] = []
+var recent_pets: Array[String] = []
+var case_serial_counter: int = 100
 var first_patient_spawned: bool = false
 var spawn_timer: Timer
 var mascot_cooldown: float = 0.0
@@ -181,6 +439,8 @@ var unlock_modal_btn: Button
 var pending_unlock_room: String = ""
 
 var treat_modal: PanelContainer
+var treat_form_banner: PanelContainer
+var treat_form_badge_lbl: Label
 var treat_title_lbl: Label
 var treat_symptom_lbl: Label
 var treat_diagnosis_lbl: Label
@@ -544,6 +804,16 @@ func _build_modals() -> void:
 	var tr_vbox: VBoxContainer = VBoxContainer.new()
 	tr_vbox.add_theme_constant_override("separation", 8)
 	treat_modal.add_child(tr_vbox)
+
+	treat_form_banner = PanelContainer.new()
+	treat_form_banner.add_theme_stylebox_override("panel", _make_panel_style(Color("#962f23"), Color("#5e1912"), 2, 10))
+	tr_vbox.add_child(treat_form_banner)
+
+	treat_form_badge_lbl = Label.new()
+	treat_form_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	treat_form_badge_lbl.add_theme_font_size_override("font_size", 13)
+	treat_form_badge_lbl.add_theme_color_override("font_color", Color("#ffffff"))
+	treat_form_banner.add_child(treat_form_badge_lbl)
 
 	treat_title_lbl = Label.new()
 	treat_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1074,36 +1344,65 @@ func _on_manual_call_patient() -> void:
 	if GameState.is_clinic_ready_for_patients() and waiting_patients.size() < 4:
 		_spawn_patient(true)
 
+func _get_form_theme(mg_type: String) -> Dictionary:
+	if FORM_THEMES.has(mg_type):
+		return FORM_THEMES[mg_type] as Dictionary
+	return FORM_THEMES["pisi_pisi"] as Dictionary
+
 func _spawn_patient(ring_bell: bool = true) -> void:
 	var active_rooms: Array[String] = GameState.get_unlocked_clean_rooms()
 	if active_rooms.is_empty():
 		return
 
-	var chosen: Dictionary = {}
-	if not first_patient_spawned and GameState.treated_count == 0 and active_rooms.has("exam"):
-		first_patient_spawned = true
-		chosen = PATIENT_CASES[0].duplicate()
-	else:
-		first_patient_spawned = true
-		var existing_pets: Array[String] = []
-		for wp: Dictionary in waiting_patients:
-			existing_pets.append(String(wp["pet"]))
+	first_patient_spawned = true
+	var existing_pets: Array[String] = []
+	var existing_mgs: Array[String] = []
+	for wp: Dictionary in waiting_patients:
+		existing_pets.append(String(wp["pet"]).strip_edges())
+		existing_mgs.append(String(wp.get("minigame", "")))
 
-		var eligible_unique: Array[Dictionary] = []
-		var eligible_all: Array[Dictionary] = []
-		for c: Dictionary in PATIENT_CASES:
-			var r_need: String = String(c["room"])
-			if r_need == "ward" and not GameState.has_free_ward_bed():
-				continue
-			if active_rooms.has(r_need):
-				eligible_all.append(c)
-				if not existing_pets.has(String(c["pet"])):
-					eligible_unique.append(c)
+	var fresh_both: Array[Dictionary] = []
+	var diff_mg_only: Array[Dictionary] = []
+	var eligible_all: Array[Dictionary] = []
 
-		var pool: Array[Dictionary] = eligible_unique if not eligible_unique.is_empty() else eligible_all
-		if pool.is_empty():
-			return
-		chosen = pool[rng.randi_range(0, pool.size() - 1)].duplicate()
+	for c: Dictionary in PATIENT_CASES:
+		var r_need: String = String(c["room"])
+		if r_need == "ward" and not GameState.has_free_ward_bed():
+			continue
+		if not active_rooms.has(r_need):
+			continue
+		eligible_all.append(c)
+		var pet_key: String = String(c["pet"]).strip_edges()
+		var mg_key: String = String(c.get("minigame", "pisi_pisi"))
+		if existing_pets.has(pet_key):
+			continue
+		if not existing_mgs.has(mg_key):
+			diff_mg_only.append(c)
+			if not recent_minigames.has(mg_key) and not recent_pets.has(pet_key):
+				fresh_both.append(c)
+
+	var pool: Array[Dictionary] = fresh_both
+	if pool.is_empty():
+		pool = diff_mg_only
+	if pool.is_empty():
+		pool = eligible_all
+	if pool.is_empty():
+		return
+
+	var chosen: Dictionary = pool[rng.randi_range(0, pool.size() - 1)].duplicate()
+	chosen["pet"] = String(chosen["pet"]).replace("Bسكüvi / ", "").strip_edges()
+	case_serial_counter += 1
+	chosen["form_no"] = case_serial_counter
+
+	var chosen_mg: String = String(chosen.get("minigame", "pisi_pisi"))
+	recent_minigames.append(chosen_mg)
+	if recent_minigames.size() > 3:
+		recent_minigames.remove_at(0)
+
+	var chosen_pet: String = String(chosen["pet"])
+	recent_pets.append(chosen_pet)
+	if recent_pets.size() > 6:
+		recent_pets.remove_at(0)
 
 	waiting_patients.append(chosen)
 	if ring_bell:
@@ -1143,26 +1442,41 @@ func _rebuild_patient_cards() -> void:
 
 	for i: int in range(waiting_patients.size()):
 		var p: Dictionary = waiting_patients[i]
+		var mg_type: String = String(p.get("minigame", "pisi_pisi"))
+		var theme_d: Dictionary = _get_form_theme(mg_type)
 		var card: PanelContainer = PanelContainer.new()
 		if is_portrait_mode:
-			card.custom_minimum_size = Vector2(250.0, 0.0)
-		card.add_theme_stylebox_override("panel", _make_panel_style(Color("#fffaf0"), Color("#a68462"), 2, 12))
+			card.custom_minimum_size = Vector2(255.0, 0.0)
+		card.add_theme_stylebox_override("panel", _make_panel_style(Color(String(theme_d["card_bg"])), Color(String(theme_d["card_border"])), 2, 12))
 		patient_list_box.add_child(card)
 
 		var cv: VBoxContainer = VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 5)
+		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
+
+		# Üst Form Başlık Rozeti (Hastalığa göre renk ve form adı değişir!)
+		var badge_bar: PanelContainer = PanelContainer.new()
+		badge_bar.add_theme_stylebox_override("panel", _make_panel_style(Color(String(theme_d["card_border"])), Color(String(theme_d["btn_border"])), 1, 7))
+		cv.add_child(badge_bar)
+
+		var badge_lbl: Label = Label.new()
+		var f_no: int = int(p.get("form_no", 101 + i))
+		badge_lbl.text = "#%d • %s (%s)" % [f_no, String(theme_d["badge"]), String(theme_d["urgency"])]
+		badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge_lbl.add_theme_font_size_override("font_size", 11)
+		badge_lbl.add_theme_color_override("font_color", Color("#ffffff"))
+		badge_bar.add_child(badge_lbl)
 
 		var pet_lbl: Label = Label.new()
 		pet_lbl.text = String(p["pet"])
 		pet_lbl.add_theme_font_size_override("font_size", 15)
-		pet_lbl.add_theme_color_override("font_color", Color("#8e2f23"))
+		pet_lbl.add_theme_color_override("font_color", Color(String(theme_d["accent"])))
 		cv.add_child(pet_lbl)
 
 		var target_r: String = String(p["room"])
 		var room_tag: Label = Label.new()
-		room_tag.text = "Oda: " + _short_room_name(target_r)
-		room_tag.add_theme_font_size_override("font_size", 13)
+		room_tag.text = "Birim: %s  |  Ödül: +%d Altın" % [_short_room_name(target_r), int(p["base_reward"])]
+		room_tag.add_theme_font_size_override("font_size", 12)
 		room_tag.add_theme_color_override("font_color", Color("#4e6e2d"))
 		cv.add_child(room_tag)
 
@@ -1171,13 +1485,13 @@ func _rebuild_patient_cards() -> void:
 		sym_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sym_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sym_lbl.add_theme_font_size_override("font_size", 12)
-		sym_lbl.add_theme_color_override("font_color", Color("#4a3423"))
+		sym_lbl.add_theme_color_override("font_color", Color("#3b2a1d"))
 		cv.add_child(sym_lbl)
 
 		var idx: int = i
-		var btn_label: String = "Yatağa Yatır" if target_r == "ward" else "Odaya Gir & Tedavi Et"
+		var btn_label: String = "Yatağa Yatır" if target_r == "ward" else String(theme_d["btn_label"])
 		var ic_type: String = "bed" if target_r == "ward" else "cross"
-		var treat_btn: Button = _make_btn(btn_label, Color("#9e3528"), Color("#631e15"), 13, ic_type)
+		var treat_btn: Button = _make_btn(btn_label, Color(String(theme_d["btn_bg"])), Color(String(theme_d["btn_border"])), 13, ic_type)
 		treat_btn.pressed.connect(func() -> void: _handle_patient_card_pressed(idx))
 		cv.add_child(treat_btn)
 
@@ -1243,10 +1557,21 @@ func _open_treatment_modal(patient_idx: int) -> void:
 	minigame_done = false
 	var p: Dictionary = waiting_patients[patient_idx]
 	var target_room: String = String(p["room"])
+	var mg_type: String = String(p.get("minigame", "pisi_pisi"))
+	var theme_d: Dictionary = _get_form_theme(mg_type)
+
+	# Tedavi penceresinin form tasarımını aktif hastalığa göre dönüştür!
+	treat_modal.add_theme_stylebox_override("panel", _make_panel_style(Color(String(theme_d["modal_bg"])), Color(String(theme_d["modal_border"])), 4, 20))
+	if treat_form_banner != null:
+		treat_form_banner.add_theme_stylebox_override("panel", _make_panel_style(Color(String(theme_d["btn_bg"])), Color(String(theme_d["btn_border"])), 2, 10))
+		var f_no: int = int(p.get("form_no", 101))
+		treat_form_badge_lbl.text = "KLİNİK DOSYA #%d  •  %s  •  DURUM: %s" % [f_no, String(theme_d["badge"]), String(theme_d["urgency"])]
 
 	var room_dict: Dictionary = GameState.rooms[target_room]
 	treat_title_lbl.text = "%s — %s" % [String(p["pet"]), String(room_dict["name"])]
-	treat_symptom_lbl.text = "Şikayet: " + String(p["symptom"])
+	treat_title_lbl.add_theme_color_override("font_color", Color(String(theme_d["accent"])))
+	treat_symptom_lbl.text = "Klinik Bulgular: " + String(p["symptom"])
+	treat_diagnosis_lbl.add_theme_color_override("font_color", Color(String(theme_d["accent"])))
 	treat_action_btn.disabled = true
 	treat_action_btn.text = "Yukarıdaki Tedaviyi Tamamla"
 	treat_admit_ward_btn.visible = false
@@ -1257,7 +1582,6 @@ func _open_treatment_modal(patient_idx: int) -> void:
 	treat_modal.visible = true
 	modal_backdrop.visible = true
 
-	var mg_type: String = String(p.get("minigame", "pisi_pisi"))
 	call_deferred("_start_active_minigame", mg_type)
 
 func _start_active_minigame(mg_type: String) -> void:

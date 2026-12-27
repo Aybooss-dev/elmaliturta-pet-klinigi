@@ -48,6 +48,30 @@ const ACHIEVEMENT_DEFS: Dictionary = {
 		"icon": "medal",
 		"desc": "Kliniğin 5 odasını da açıp kasabanın en güvenilen veteriner kliniğini kurdun!",
 		"bonus": 50
+	},
+	"tooth_fairy": {
+		"title": "İnci Gibi Gülüşler",
+		"icon": "star",
+		"desc": "Diş taşlarını pırıl pırıl temizleyip minik dostumuza ferah bir gülüş kazandırdın!",
+		"bonus": 20
+	},
+	"cool_healer": {
+		"title": "Ateş Savar Hekim",
+		"icon": "cross",
+		"desc": "Yüksek ateşi ölçüp buz kompresiyle tam zamanında normale düşürdün!",
+		"bonus": 20
+	},
+	"bubble_rescuer": {
+		"title": "Köpük Banyosu Ustası",
+		"icon": "paw",
+		"desc": "Davetsiz pireleri temizleyip lavantalı köpük banyosuyla tüyleri mis gibi yaptın!",
+		"bonus": 20
+	},
+	"xray_master": {
+		"title": "Keskin Gözlü Ortopedist",
+		"icon": "medal",
+		"desc": "Röntgen taramasıyla kırık hattını bulup ateli kusursuzca sabitledin!",
+		"bonus": 25
 	}
 }
 
