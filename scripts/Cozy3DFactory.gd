@@ -19,6 +19,11 @@ var tex_wood: ImageTexture
 var tex_plank_floor: ImageTexture
 var tex_rug: ImageTexture
 var tex_us_screen: ImageTexture
+var tex_soft_shadow: ImageTexture
+var tex_sun_patch: ImageTexture
+var _rbox_cache: Dictionary = {}
+var _shadow_mat: StandardMaterial3D
+var _sun_mat: StandardMaterial3D
 var _tile_textures: Dictionary = {}
 
 func _init() -> void:
@@ -88,6 +93,13 @@ void fragment() {
 	float window_glow = mix(1.04, 0.93, clamp((v_world_pos.x + 4.0) / 8.2, 0.0, 1.0));
 
 	vec3 final_rgb = base * light_col * floor_ao * window_glow;
+
+	// Sıcak kenar ışığı (rim) + zeminden yansıyan sıcak bounce: modeller arka plandan net ayrılır!
+	vec3 cam_dir = normalize((INV_VIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz - v_world_pos);
+	float rim = pow(1.0 - clamp(dot(n, cam_dir), 0.0, 1.0), 2.6);
+	final_rgb += rim * vec3(1.0, 0.88, 0.70) * 0.14 * (1.0 - emit_strength);
+	float bounce = clamp(1.0 - n.y, 0.0, 1.0) * clamp(1.0 - v_world_pos.y / 1.4, 0.0, 1.0);
+	final_rgb += bounce * vec3(0.10, 0.06, 0.02) * (1.0 - emit_strength);
 
 	// Metalik yüzeyler için kontrollü parlak yansıma (krom ayaklar, stetoskop vb.)
 	if (metallic_val > 0.1) {
@@ -162,8 +174,10 @@ func _init_procedural_textures() -> void:
 			else:
 				img_u.set_pixel(x, y, Color("#15242e"))
 	tex_us_screen = ImageTexture.create_from_image(img_u)
+	_init_soft_textures()
 
 func get_room_tile_tex(c1: Color, c2: Color, grout: Color) -> ImageTexture:
+	grout = c1.lerp(grout, 0.42)
 	var key: String = c1.to_html() + "_" + c2.to_html()
 	if _tile_textures.has(key):
 		return _tile_textures[key] as ImageTexture
@@ -223,11 +237,21 @@ func add_mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot_deg: 
 	parent.add_child(mi)
 	return mi
 
-func add_box(parent: Node3D, sz: Vector3, pos: Vector3, col: Color, rot_deg: Vector3 = Vector3.ZERO, outline_w: float = 0.010, tex: Texture2D = null, uv_sc: Vector2 = Vector2.ONE, emit_e: float = 0.0) -> MeshInstance3D:
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = sz
+func add_box(parent: Node3D, sz: Vector3, pos: Vector3, col: Color, rot_deg: Vector3 = Vector3.ZERO, outline_w: float = 0.010, tex: Texture2D = null, uv_sc: Vector2 = Vector2.ONE, emit_e: float = 0.0, bevel: float = -1.0) -> MeshInstance3D:
 	var mat: ShaderMaterial = get_toon_mat(col, outline_w, tex, uv_sc, 0.75, 0.0, emit_e)
-	return add_mesh(parent, bm, mat, pos, rot_deg)
+	var mn: float = minf(sz.x, minf(sz.y, sz.z))
+	var mx: float = maxf(sz.x, maxf(sz.y, sz.z))
+	var r: float = bevel
+	if r < 0.0:
+		r = 0.0 if mx > 2.6 else clampf(mn * 0.28, 0.0, 0.055)
+	var mesh: Mesh
+	if r > 0.004:
+		mesh = get_rounded_box_mesh(sz, minf(r, mn * 0.48))
+	else:
+		var bm: BoxMesh = BoxMesh.new()
+		bm.size = sz
+		mesh = bm
+	return add_mesh(parent, mesh, mat, pos, rot_deg)
 
 func add_capsule(parent: Node3D, r: float, h: float, pos: Vector3, col: Color, rot_deg: Vector3 = Vector3.ZERO, outline_w: float = 0.010, sc: Vector3 = Vector3.ONE) -> MeshInstance3D:
 	var cm: CapsuleMesh = CapsuleMesh.new()
@@ -266,16 +290,14 @@ func add_torus(parent: Node3D, inner_r: float, outer_r: float, pos: Vector3, col
 	return add_mesh(parent, tm, mat, pos, rot_deg)
 
 func add_blob_shadow(parent: Node3D, rx: float, rz: float, pos: Vector3 = Vector3(0.0, 0.014, 0.0)) -> MeshInstance3D:
-	var qm: CylinderMesh = CylinderMesh.new()
-	qm.top_radius = 1.0
-	qm.bottom_radius = 1.0
-	qm.height = 0.006
-	qm.radial_segments = 22
-	var smat: StandardMaterial3D = StandardMaterial3D.new()
-	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	smat.albedo_color = Color(0.20, 0.13, 0.09, 0.32)
-	return add_mesh(parent, qm, smat, pos, Vector3.ZERO, Vector3(rx, 1.0, rz))
+	if _shadow_mat == null:
+		_shadow_mat = StandardMaterial3D.new()
+		_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shadow_mat.albedo_texture = tex_soft_shadow
+	var qm: PlaneMesh = PlaneMesh.new()
+	qm.size = Vector2(2.0, 2.0)
+	return add_mesh(parent, qm, _shadow_mat, pos, Vector3.ZERO, Vector3(rx * 1.18, 1.0, rz * 1.18))
 
 # ==============================================================================
 # HER ODAYA ÖZGÜ RENK TEMALI MİMARİ VE CANLI 3D MOBİLYALAR
@@ -360,6 +382,7 @@ func build_themed_room(parent: Node3D, room_id: String, waiting_pet_label: Strin
 
 	# ODA ÖZEL MOBİLYALARI
 	_populate_room_props(parent, room_id, waiting_pet_label)
+	_add_room_extras(parent, room_id)
 
 func _populate_room_props(parent: Node3D, room_id: String, waiting_pet_label: String) -> void:
 	if room_id == "reception":
@@ -374,10 +397,10 @@ func _populate_room_props(parent: Node3D, room_id: String, waiting_pet_label: St
 
 		# Panelli Zeytin Yeşili Resepsiyon Bankosu + Masa Lambası + Bilgisayar + Kırmızı Elma!
 		add_blob_shadow(parent, 1.60, 0.62, Vector3(-1.45, 0.012, -1.25))
-		add_box(parent, Vector3(2.85, 1.04, 0.90), Vector3(-1.45, 0.52, -1.25), Color("#5b7339"), Vector3.ZERO, 0.011, tex_wood, Vector2(2.0, 1.0))
+		add_box(parent, Vector3(2.85, 1.04, 0.90), Vector3(-1.45, 0.52, -1.25), Color("#5b7339"), Vector3.ZERO, 0.011, tex_wood, Vector2(2.0, 1.0), 0.0, 0.045)
 		for px: float in [-2.32, -1.45, -0.58]:
 			add_box(parent, Vector3(0.68, 0.72, 0.06), Vector3(px, 0.52, -0.79), Color("#495e2c"), Vector3.ZERO, 0.007)
-		add_box(parent, Vector3(3.05, 0.11, 1.06), Vector3(-1.45, 1.08, -1.25), Color("#c99b68"), Vector3.ZERO, 0.010, tex_wood)
+		add_box(parent, Vector3(3.05, 0.11, 1.06), Vector3(-1.45, 1.08, -1.25), Color("#c99b68"), Vector3.ZERO, 0.010, tex_wood, Vector2.ONE, 0.0, 0.04)
 		# Monitör + Masa Lambası + Elma + Defter
 		add_box(parent, Vector3(0.78, 0.50, 0.07), Vector3(-1.25, 1.44, -1.15), Color("#2c353d"), Vector3(-6.0, 0.0, 0.0), 0.008)
 		add_box(parent, Vector3(0.68, 0.40, 0.08), Vector3(-1.25, 1.44, -1.16), Color("#6ec1db"), Vector3(-6.0, 0.0, 0.0), 0.0, null, Vector2.ONE, 0.7)
@@ -409,8 +432,8 @@ func _populate_room_props(parent: Node3D, room_id: String, waiting_pet_label: St
 		_build_framed_picture(parent, Vector3(1.55, 2.22, -3.08), Color("#468756"))
 
 		# Çekmeceli & Kulplu Nane-Zeytin Muayene Tezgahı
-		add_box(parent, Vector3(4.6, 0.94, 0.86), Vector3(-0.3, 0.47, -2.60), Color("#587846"), Vector3.ZERO, 0.011, tex_wood, Vector2(3.0, 1.0))
-		add_box(parent, Vector3(4.75, 0.09, 0.94), Vector3(-0.3, 0.98, -2.60), Color("#e8dfd0"), Vector3.ZERO, 0.009)
+		add_box(parent, Vector3(4.6, 0.94, 0.86), Vector3(-0.3, 0.47, -2.60), Color("#587846"), Vector3.ZERO, 0.011, tex_wood, Vector2(3.0, 1.0), 0.0, 0.045)
+		add_box(parent, Vector3(4.75, 0.09, 0.94), Vector3(-0.3, 0.98, -2.60), Color("#e8dfd0"), Vector3.ZERO, 0.009, null, Vector2.ONE, 0.0, 0.035)
 		for dx: float in [-1.95, -0.88, 0.20, 1.28]:
 			add_box(parent, Vector3(0.88, 0.36, 0.05), Vector3(dx, 0.66, -2.16), Color("#476337"), Vector3.ZERO, 0.006)
 			add_sphere(parent, 0.04, Vector3(dx, 0.66, -2.11), Color("#e6b84c"), Vector3.ONE, 0.004)
@@ -440,9 +463,9 @@ func _populate_room_props(parent: Node3D, room_id: String, waiting_pet_label: St
 		_build_medicine_wall_cabinet(parent, Vector3(0.6, 2.20, -2.95))
 
 		# Deniz Mavisi-Yeşil Çekmeceli L-Laboratuvar Tezgahı
-		add_box(parent, Vector3(5.2, 0.94, 0.88), Vector3(-0.2, 0.47, -2.55), Color("#497982"), Vector3.ZERO, 0.011, tex_wood, Vector2(3.0, 1.0))
+		add_box(parent, Vector3(5.2, 0.94, 0.88), Vector3(-0.2, 0.47, -2.55), Color("#497982"), Vector3.ZERO, 0.011, tex_wood, Vector2(3.0, 1.0), 0.0, 0.045)
 		add_box(parent, Vector3(5.32, 0.09, 0.96), Vector3(-0.2, 0.98, -2.55), Color("#eae6dc"), Vector3.ZERO, 0.009)
-		add_box(parent, Vector3(0.92, 0.94, 2.7), Vector3(-3.35, 0.47, -1.15), Color("#497982"), Vector3.ZERO, 0.011, tex_wood, Vector2(1.0, 2.0))
+		add_box(parent, Vector3(0.92, 0.94, 2.7), Vector3(-3.35, 0.47, -1.15), Color("#497982"), Vector3.ZERO, 0.011, tex_wood, Vector2(1.0, 2.0), 0.0, 0.045)
 		add_box(parent, Vector3(1.00, 0.09, 2.8), Vector3(-3.35, 0.98, -1.15), Color("#eae6dc"), Vector3.ZERO, 0.009)
 
 		# Büyük Çift Okülerli 3D Mikroskop
@@ -632,6 +655,11 @@ func build_detailed_doctor(parent: Node3D, is_female: bool, is_scrubs: bool) -> 
 	add_sphere(head, 0.042, Vector3(0.10, 0.02, 0.255), Color("#21130c"), Vector3(1.0, 1.15, 0.6), 0.0)
 	add_sphere(head, 0.015, Vector3(-0.088, 0.036, 0.278), Color.WHITE, Vector3.ONE, 0.0, 0.9)
 	add_sphere(head, 0.015, Vector3(0.112, 0.036, 0.278), Color.WHITE, Vector3.ONE, 0.0, 0.9)
+	# Sevimli gülümseme + kaşlar
+	add_capsule(head, 0.010, 0.05, Vector3(0.0, -0.092, 0.262), Color("#b5483f"), Vector3(0.0, 0.0, 90.0), 0.0)
+	for sm_x: float in [-1.0, 1.0]:
+		add_sphere(head, 0.011, Vector3(sm_x * 0.032, -0.080, 0.262), Color("#b5483f"), Vector3.ONE, 0.0)
+		add_capsule(head, 0.011, 0.075, Vector3(sm_x * 0.10, 0.092, 0.252), Color("#3b2415"), Vector3(0.0, 0.0, 90.0 + sm_x * 8.0), 0.0)
 
 	if is_female:
 		var hair_c: Color = Color("#63371e")
@@ -735,49 +763,453 @@ func build_detailed_cat(parent: Node3D) -> Dictionary:
 		"paws": paws
 	}
 
+
+# ==============================================================================
+# YUVARLATILMIŞ KENARLI KUTU (Bevel) — Mobilyalar artık sert kutu değil, yumuşak oyuncak gibi
+# ==============================================================================
+func _bevel_stops(hh: float, ii: float, r: float) -> Array[float]:
+	var a: Array[float] = [-hh, -(ii + r * 0.71), -(ii + r * 0.29), -ii, ii, ii + r * 0.29, ii + r * 0.71, hh]
+	return a
+
+func _rbox_vertex(p: Vector3, inner: Vector3, r: float) -> Array:
+	var q: Vector3 = Vector3(
+		clampf(p.x, -inner.x, inner.x),
+		clampf(p.y, -inner.y, inner.y),
+		clampf(p.z, -inner.z, inner.z)
+	)
+	var n: Vector3 = (p - q).normalized()
+	return [q + n * r, n]
+
+func _rbox_tri(st: SurfaceTool, pts: Array, nrms: Array, uvs: Array, a: int, b: int, c: int, face_n: Vector3) -> void:
+	var pa: Vector3 = pts[a]
+	var pb: Vector3 = pts[b]
+	var pc: Vector3 = pts[c]
+	var cr: Vector3 = (pb - pa).cross(pc - pa)
+	var order: Array[int] = [a, b, c]
+	if cr.dot(face_n) > 0.0:
+		order = [a, c, b]
+	for idx: int in order:
+		st.set_normal(nrms[idx])
+		st.set_uv(uvs[idx])
+		st.add_vertex(pts[idx])
+
+func get_rounded_box_mesh(sz: Vector3, r: float) -> ArrayMesh:
+	var key: String = "%.3f_%.3f_%.3f_%.3f" % [sz.x, sz.y, sz.z, r]
+	if _rbox_cache.has(key):
+		return _rbox_cache[key] as ArrayMesh
+	var h: Vector3 = sz * 0.5
+	var inner: Vector3 = h - Vector3(r, r, r)
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for axis: int in range(3):
+		var ua: int = (axis + 1) % 3
+		var va: int = (axis + 2) % 3
+		var us: Array[float] = _bevel_stops(h[ua], inner[ua], r)
+		var vs: Array[float] = _bevel_stops(h[va], inner[va], r)
+		for sgn: float in [-1.0, 1.0]:
+			var face_n: Vector3 = Vector3.ZERO
+			face_n[axis] = sgn
+			var pts: Array = []
+			var nrms: Array = []
+			var uvs: Array = []
+			for iu: int in range(8):
+				for iv: int in range(8):
+					var p: Vector3 = Vector3.ZERO
+					p[axis] = sgn * h[axis]
+					p[ua] = us[iu]
+					p[va] = vs[iv]
+					var res: Array = _rbox_vertex(p, inner, r)
+					pts.append(res[0])
+					nrms.append(res[1])
+					uvs.append(Vector2((p[ua] + h[ua]) / maxf(sz[ua], 0.001), (p[va] + h[va]) / maxf(sz[va], 0.001)))
+			for iu: int in range(7):
+				for iv: int in range(7):
+					var i00: int = iu * 8 + iv
+					var i10: int = (iu + 1) * 8 + iv
+					var i11: int = (iu + 1) * 8 + iv + 1
+					var i01: int = iu * 8 + iv + 1
+					_rbox_tri(st, pts, nrms, uvs, i00, i10, i11, face_n)
+					_rbox_tri(st, pts, nrms, uvs, i00, i11, i01, face_n)
+	var mesh: ArrayMesh = st.commit()
+	_rbox_cache[key] = mesh
+	return mesh
+
+# ==============================================================================
+# ODA EK DEKORLARI — Saat, yuvarlak kilim, raf, çöp kovası, pencere ışık huzmesi
+# ==============================================================================
+func _add_window_light(parent: Node3D) -> void:
+	if _sun_mat == null:
+		_sun_mat = StandardMaterial3D.new()
+		_sun_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_sun_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_sun_mat.albedo_texture = tex_sun_patch
+		_sun_mat.albedo_color = Color(1.0, 0.93, 0.70, 1.0)
+	var pm: PlaneMesh = PlaneMesh.new()
+	pm.size = Vector2(2.7, 1.95)
+	add_mesh(parent, pm, _sun_mat, Vector3(-2.65, 0.024, -0.35), Vector3(0.0, 4.0, 0.0))
+
+func _build_wall_clock(parent: Node3D, pos: Vector3) -> void:
+	add_cyl(parent, 0.27, 0.27, 0.06, pos, Color("#f7eddb"), Vector3(90.0, 0.0, 0.0), 0.007)
+	add_torus(parent, 0.25, 0.31, pos + Vector3(0.0, 0.0, 0.03), Color("#734b2d"), Vector3(90.0, 0.0, 0.0))
+	add_box(parent, Vector3(0.026, 0.17, 0.02), pos + Vector3(0.0, 0.07, 0.05), Color("#2c2018"), Vector3.ZERO, 0.0)
+	add_box(parent, Vector3(0.12, 0.026, 0.02), pos + Vector3(0.05, 0.0, 0.05), Color("#2c2018"), Vector3.ZERO, 0.0)
+	add_sphere(parent, 0.026, pos + Vector3(0.0, 0.0, 0.058), Color("#cc2e25"), Vector3.ONE, 0.0)
+
+func _build_round_rug(parent: Node3D, pos: Vector3, r: float, c1: Color, c2: Color) -> void:
+	add_cyl(parent, r, r, 0.030, pos + Vector3(0.0, 0.015, 0.0), c2, Vector3.ZERO, 0.0)
+	add_cyl(parent, r * 0.82, r * 0.82, 0.034, pos + Vector3(0.0, 0.017, 0.0), c1, Vector3.ZERO, 0.0)
+	add_cyl(parent, r * 0.46, r * 0.46, 0.038, pos + Vector3(0.0, 0.019, 0.0), c2, Vector3.ZERO, 0.0)
+	add_cyl(parent, r * 0.36, r * 0.36, 0.042, pos + Vector3(0.0, 0.021, 0.0), c1, Vector3.ZERO, 0.0)
+
+func _build_wall_shelf(parent: Node3D, pos: Vector3) -> void:
+	add_box(parent, Vector3(1.2, 0.07, 0.28), pos, Color("#7a4f30"), Vector3.ZERO, 0.007, tex_wood)
+	add_box(parent, Vector3(0.05, 0.16, 0.20), pos + Vector3(-0.48, -0.10, -0.02), Color("#5c3a22"), Vector3.ZERO, 0.004)
+	add_box(parent, Vector3(0.05, 0.16, 0.20), pos + Vector3(0.48, -0.10, -0.02), Color("#5c3a22"), Vector3.ZERO, 0.004)
+	var jar_cols: Array[Color] = [Color("#e8b44c"), Color("#6aa7d6"), Color("#d96c5b"), Color("#7fb069")]
+	for i: int in range(4):
+		var jx: float = -0.45 + float(i) * 0.30
+		add_cyl(parent, 0.075, 0.075, 0.20, pos + Vector3(jx, 0.135, 0.0), jar_cols[i], Vector3.ZERO, 0.006, 0.0, 0.25)
+		add_cyl(parent, 0.082, 0.082, 0.04, pos + Vector3(jx, 0.255, 0.0), Color("#c9a04a"), Vector3.ZERO, 0.005, 0.5)
+
+func _build_trash_bin(parent: Node3D, pos: Vector3) -> void:
+	add_blob_shadow(parent, 0.30, 0.30, pos + Vector3(0.0, 0.012, 0.0))
+	add_cyl(parent, 0.20, 0.16, 0.50, pos + Vector3(0.0, 0.25, 0.0), Color("#8fa3ad"), Vector3.ZERO, 0.008, 0.45)
+	add_torus(parent, 0.17, 0.22, pos + Vector3(0.0, 0.50, 0.0), Color("#6c7f89"), Vector3.ZERO, 0.4)
+
+func _build_window_back(parent: Node3D, pos: Vector3) -> void:
+	add_box(parent, Vector3(1.78, 1.42, 0.10), pos, Color("#8b5a37"), Vector3.ZERO, 0.009, tex_wood)
+	add_box(parent, Vector3(1.56, 1.20, 0.11), pos + Vector3(0.0, 0.0, 0.01), Color("#9fd6ea"), Vector3.ZERO, 0.0, null, Vector2.ONE, 0.75)
+	add_box(parent, Vector3(0.06, 1.24, 0.13), pos + Vector3(0.0, 0.0, 0.02), Color("#8b5a37"), Vector3.ZERO, 0.004)
+	add_box(parent, Vector3(1.60, 0.06, 0.13), pos + Vector3(0.0, 0.0, 0.02), Color("#8b5a37"), Vector3.ZERO, 0.004)
+	add_box(parent, Vector3(1.98, 0.09, 0.26), pos + Vector3(0.0, -0.76, 0.06), Color("#a06d44"), Vector3.ZERO, 0.007, tex_wood)
+	for side: float in [-1.0, 1.0]:
+		add_box(parent, Vector3(0.34, 1.60, 0.10), pos + Vector3(side * 1.02, 0.02, 0.10), Color("#d98270"), Vector3.ZERO, 0.007)
+		add_capsule(parent, 0.05, 1.56, pos + Vector3(side * 0.86, 0.02, 0.17), Color("#c4695a"), Vector3.ZERO, 0.005)
+	add_box(parent, Vector3(2.30, 0.18, 0.16), pos + Vector3(0.0, 0.84, 0.10), Color("#c4695a"), Vector3.ZERO, 0.007)
+	# Pervazdaki küçük saksı çiçeği
+	add_cyl(parent, 0.07, 0.05, 0.10, pos + Vector3(-0.50, -0.65, 0.10), Color("#ba5c32"), Vector3.ZERO, 0.005)
+	add_sphere(parent, 0.09, pos + Vector3(-0.50, -0.54, 0.10), Color("#e0546f"), Vector3.ONE, 0.005)
+
+func _add_room_extras(parent: Node3D, room_id: String) -> void:
+	_add_window_light(parent)
+	if room_id == "reception":
+		_build_wall_clock(parent, Vector3(0.55, 3.02, -3.08))
+		_build_round_rug(parent, Vector3(-2.45, 0.0, 1.55), 0.75, Color("#d98270"), Color("#f0dcc0"))
+	elif room_id == "exam":
+		_build_wall_clock(parent, Vector3(0.95, 3.02, -3.08))
+		_build_round_rug(parent, Vector3(-2.75, 0.0, 1.7), 0.95, Color("#8fb58f"), Color("#ece3cc"))
+		_build_trash_bin(parent, Vector3(3.45, 0.0, -0.9))
+		_build_wall_shelf(parent, Vector3(2.0, 3.05, -2.96))
+	elif room_id == "lab":
+		_build_wall_clock(parent, Vector3(2.0, 3.02, -3.08))
+		_build_wall_shelf(parent, Vector3(1.9, 2.05, -2.96))
+		_build_round_rug(parent, Vector3(0.7, 0.0, 0.9), 1.05, Color("#7fb1c0"), Color("#ece3cc"))
+		_build_trash_bin(parent, Vector3(-3.5, 0.0, 1.4))
+	elif room_id == "ultrasound":
+		_build_wall_clock(parent, Vector3(2.1, 3.02, -3.08))
+		_build_round_rug(parent, Vector3(0.6, 0.0, 0.6), 1.2, Color("#a79bd0"), Color("#ece3cc"))
+		_build_trash_bin(parent, Vector3(3.4, 0.0, -0.8))
+		_build_wall_shelf(parent, Vector3(-1.9, 3.1, -2.96))
+	elif room_id == "ward":
+		_build_window_back(parent, Vector3(1.2, 2.45, -3.08))
+		_build_wall_clock(parent, Vector3(-1.2, 3.0, -3.08))
+		_build_framed_picture(parent, Vector3(-2.35, 2.15, -3.08), Color("#d45d3b"))
+		_build_framed_picture(parent, Vector3(-0.05, 2.15, -3.08), Color("#528540"))
+		# Yatakların önünde uzun bakım kilimi
+		add_box(parent, Vector3(6.6, 0.03, 1.0), Vector3(0.0, 0.016, 0.45), Color("#c98f6b"), Vector3.ZERO, 0.0, null, Vector2.ONE, 0.0, 0.0)
+		add_box(parent, Vector3(6.2, 0.036, 0.72), Vector3(0.0, 0.018, 0.45), Color("#ecd2ad"), Vector3.ZERO, 0.0, null, Vector2.ONE, 0.0, 0.0)
+
+# ==============================================================================
+# 24 HASTAYA ÖZEL IRK / TÜR MODELLERİ
+# ==============================================================================
+func _pet_spec(label: String) -> Dictionary:
+	var nm: String = label.split(" (")[0].strip_edges()
+	var sp: Dictionary = {
+		"species": "cat", "fur": Color("#ebe2d3"), "accent": Color("#b98b5a"), "belly": Color("#fff6e6"),
+		"mask": Color(0.0, 0.0, 0.0, 0.0), "patch": Color(0.0, 0.0, 0.0, 0.0),
+		"ear": "point", "snout": 0.0, "flat": false, "fluff": 1.0, "size": 1.0, "tail": "long",
+		"eye": Color("#e0a52b"), "stripes": false, "points": false, "short": false
+	}
+	var dog_eye: Color = Color("#3a2316")
+	match nm:
+		"Pamuk":
+			sp.merge({"fur": Color("#f6f1e8"), "fluff": 1.15, "eye": Color("#4aa3d8")}, true)
+		"Badem":
+			sp.merge({"species": "dog", "fur": Color("#dba35c"), "belly": Color("#f3d9a8"), "ear": "floppy", "snout": 0.5, "tail": "wag", "eye": dog_eye}, true)
+		"Karamel":
+			sp.merge({"species": "dog", "fur": Color("#b7662f"), "belly": Color("#d99a62"), "ear": "floppy_long", "snout": 0.5, "fluff": 1.12, "tail": "wag", "eye": dog_eye}, true)
+		"Tarçın":
+			sp.merge({"fur": Color("#d38c47"), "accent": Color("#7b4519"), "stripes": true}, true)
+		"Pofuduk":
+			sp.merge({"species": "rabbit", "fur": Color("#d0a27b"), "belly": Color("#f6e9d8"), "ear": "rabbit", "tail": "pom", "eye": dog_eye, "fluff": 1.1}, true)
+		"Zeytin":
+			sp.merge({"fur": Color("#2d2d33"), "belly": Color("#f4f1ea"), "accent": Color("#1a1a1e"), "eye": Color("#9bd04a")}, true)
+		"Fındık":
+			sp.merge({"species": "dog", "fur": Color("#e4c28f"), "mask": Color("#3b2a22", 1.0), "ear": "fold", "snout": 0.12, "flat": true, "tail": "curl", "eye": dog_eye, "size": 0.95}, true)
+		"Bulut":
+			sp.merge({"fur": Color("#f1e5d0"), "flat": true, "fluff": 1.35, "tail": "fluffy", "eye": Color("#e08a2b")}, true)
+		"Paşa":
+			sp.merge({"species": "dog", "fur": Color("#cdb08a"), "belly": Color("#e6d3b3"), "mask": Color("#2b231f", 1.0), "ear": "floppy", "snout": 0.6, "tail": "wag", "eye": dog_eye, "size": 1.18}, true)
+		"Şeftali":
+			sp.merge({"fur": Color("#e2924c"), "accent": Color("#a8581f"), "stripes": true}, true)
+		"Korsan":
+			sp.merge({"species": "dog", "fur": Color("#ece4d6"), "patch": Color("#3a2a20", 1.0), "ear": "fold", "snout": 0.45, "tail": "wag", "eye": dog_eye}, true)
+		"Köpük":
+			sp.merge({"species": "dog", "fur": Color("#fbf8f1"), "ear": "floppy", "snout": 0.3, "fluff": 1.4, "tail": "curl", "eye": dog_eye, "size": 0.9}, true)
+		"Mochi":
+			sp.merge({"fur": Color("#cfc7bd"), "ear": "fold", "fluff": 1.1, "eye": Color("#e0a52b")}, true)
+		"Çakıl":
+			sp.merge({"species": "dog", "fur": Color("#f6f1e8"), "patch": Color("#9a5a2b", 1.0), "ear": "fold", "snout": 0.45, "tail": "wag", "eye": dog_eye}, true)
+		"Bisküvi":
+			sp.merge({"species": "dog", "fur": Color("#d9954a"), "belly": Color("#fbf1de"), "ear": "point_big", "snout": 0.42, "tail": "wag", "short": true, "eye": dog_eye}, true)
+		"Mırnav":
+			sp.merge({"fur": Color("#8e96a3"), "fluff": 1.18, "eye": Color("#e29a2a"), "belly": Color("#aeb5c0")}, true)
+		"Limon":
+			sp.merge({"species": "bird", "fur": Color("#f6f3ea"), "accent": Color("#ffd84a")}, true)
+		"Boncuk":
+			sp.merge({"species": "dog", "fur": Color("#e3b182"), "ear": "floppy", "snout": 0.38, "fluff": 1.5, "tail": "curl", "eye": dog_eye, "size": 0.92}, true)
+		"Lokum":
+			sp.merge({"fur": Color("#efe0c8"), "mask": Color("#4a3426", 1.0), "points": true, "eye": Color("#4aa3d8")}, true)
+		"Mars":
+			sp.merge({"species": "dog", "fur": Color("#f0e7d4"), "patch": Color("#8a4c1f", 1.0), "ear": "floppy_long", "snout": 0.5, "tail": "wag", "eye": dog_eye}, true)
+		"Gofret":
+			sp.merge({"species": "dog", "fur": Color("#e58a3a"), "belly": Color("#f3c99a"), "ear": "point_small", "snout": 0.22, "fluff": 1.6, "tail": "curl", "eye": dog_eye, "size": 0.88}, true)
+		"Maya":
+			sp.merge({"species": "dog", "fur": Color("#e5c47e"), "belly": Color("#f2dfaf"), "ear": "floppy", "snout": 0.55, "tail": "wag", "eye": dog_eye, "size": 1.1}, true)
+		"Poyraz":
+			sp.merge({"species": "dog", "fur": Color("#7d8590"), "belly": Color("#f3f3f3"), "mask": Color("#f4f4f2", 1.0), "ear": "point", "snout": 0.5, "tail": "curl", "eye": Color("#6ab7e6"), "size": 1.12, "fluff": 1.12}, true)
+		"Sütlaç":
+			sp.merge({"fur": Color("#fbf8f2"), "fluff": 1.38, "tail": "fluffy", "eye": Color("#4aa3d8")}, true)
+		"Duman":
+			sp.merge({"fur": Color("#7f8ea0"), "belly": Color("#9aa7b6"), "eye": Color("#6fcf5a")}, true)
+		_:
+			if label.contains("Tavşan"):
+				sp.merge({"species": "rabbit", "fur": Color("#d0a27b"), "ear": "rabbit", "tail": "pom", "eye": dog_eye}, true)
+			elif label.contains("Golden") or label.contains("Kangal") or label.contains("Cocker") or label.contains("Pug") or label.contains("Terrier") or label.contains("Köpek"):
+				sp.merge({"species": "dog", "fur": Color("#cf9048"), "ear": "floppy", "snout": 0.5, "tail": "wag", "eye": dog_eye}, true)
+	return sp
+
 func build_patient_pet_3d(parent: Node3D, pet_label: String, pos: Vector3, with_blanket: bool = false, blanket_col: Color = Color("#c95a46")) -> Node3D:
 	var node: Node3D = Node3D.new()
 	node.position = pos
-	node.scale = Vector3(1.12, 1.12, 1.12)
+	var sp: Dictionary = _pet_spec(pet_label)
+	node.scale = Vector3.ONE * 1.12 * float(sp["size"])
 	parent.add_child(node)
 
-	var is_dog: bool = pet_label.contains("Golden") or pet_label.contains("Kangal") or pet_label.contains("Cocker") or pet_label.contains("Pug") or pet_label.contains("Terrier")
-	var is_bunny: bool = pet_label.contains("Tavşan")
-
-	var fur_c: Color = Color("#ebe2d3")
-	if is_dog:
-		fur_c = Color("#cf9048")
-	elif is_bunny:
-		fur_c = Color("#c7936b")
-	elif pet_label.contains("Zeytin"):
-		fur_c = Color("#363638")
-	elif pet_label.contains("Şeftali"):
-		fur_c = Color("#d6873e")
-
 	if with_blanket:
-		add_capsule(node, 0.34, 0.96, Vector3(0.0, 0.14, 0.14), blanket_col, Vector3(0.0, 0.0, 90.0), 0.010, Vector3(1.0, 0.65, 1.05))
-		add_box(node, Vector3(0.82, 0.08, 0.16), Vector3(0.0, 0.23, -0.18), Color("#f5ead6"), Vector3.ZERO, 0.006)
-	else:
-		add_capsule(node, 0.21, 0.62, Vector3(0.0, 0.20, 0.06), fur_c, Vector3(90.0, 0.0, 0.0), 0.010)
-		add_sphere(node, 0.068, Vector3(-0.14, 0.08, -0.18), fur_c)
-		add_sphere(node, 0.068, Vector3(0.14, 0.08, -0.18), fur_c)
-
-	var head_z: float = 0.30 if not with_blanket else -0.26
-	var hc: Vector3 = Vector3(0.0, 0.28, head_z)
-	add_sphere(node, 0.21, hc, fur_c, Vector3(1.05, 0.96, 1.0), 0.010)
-	add_sphere(node, 0.033, hc + Vector3(0.0, -0.02, 0.19), Color("#361f14") if is_dog else Color("#d96c6c"))
-	add_sphere(node, 0.030, hc + Vector3(-0.08, 0.03, 0.17), Color("#1f120b"), Vector3.ONE, 0.0)
-	add_sphere(node, 0.030, hc + Vector3(0.08, 0.03, 0.17), Color("#1f120b"), Vector3.ONE, 0.0)
-
-	if is_dog:
-		add_sphere(node, 0.09, hc + Vector3(0.0, -0.04, 0.15), fur_c.lightened(0.10), Vector3(0.9, 0.75, 1.1), 0.006)
-		add_capsule(node, 0.065, 0.26, hc + Vector3(-0.20, -0.04, 0.0), fur_c.darkened(0.18), Vector3(0.0, 0.0, 18.0), 0.008)
-		add_capsule(node, 0.065, 0.26, hc + Vector3(0.20, -0.04, 0.0), fur_c.darkened(0.18), Vector3(0.0, 0.0, -18.0), 0.008)
-	elif is_bunny:
-		add_capsule(node, 0.048, 0.34, hc + Vector3(-0.08, 0.26, 0.0), fur_c, Vector3(0.0, 0.0, 8.0), 0.008)
-		add_capsule(node, 0.048, 0.34, hc + Vector3(0.08, 0.26, 0.0), fur_c, Vector3(0.0, 0.0, -8.0), 0.008)
-	else:
-		add_cyl(node, 0.008, 0.075, 0.16, hc + Vector3(-0.12, 0.19, 0.0), fur_c, Vector3(0.0, 0.0, 16.0), 0.008)
-		add_cyl(node, 0.008, 0.075, 0.16, hc + Vector3(0.12, 0.19, 0.0), fur_c, Vector3(0.0, 0.0, -16.0), 0.008)
-
+		add_box(node, Vector3(0.82, 0.10, 0.20), Vector3(0.0, 0.25, -0.20), Color("#f5ead6"), Vector3.ZERO, 0.006)
+		add_capsule(node, 0.34, 0.96, Vector3(0.0, 0.12, 0.18), blanket_col, Vector3(0.0, 0.0, 90.0), 0.010, Vector3(1.0, 0.62, 1.05))
+	_build_pet_body(node, sp, with_blanket, pet_label)
 	return node
+
+func _build_pet_body(node: Node3D, sp: Dictionary, blanket: bool, pet_label: String) -> void:
+	var species: String = String(sp["species"])
+	if species == "bird":
+		_build_parrot(node, sp)
+		return
+
+	var fur: Color = sp["fur"]
+	var accent: Color = sp["accent"]
+	var belly: Color = sp["belly"]
+	var mask: Color = sp["mask"]
+	var patch: Color = sp["patch"]
+	var has_mask: bool = mask.a > 0.5
+	var has_patch: bool = patch.a > 0.5
+	var fl: float = float(sp["fluff"])
+	var ear_t: String = String(sp["ear"])
+	var snout: float = float(sp["snout"])
+	var flat: bool = bool(sp["flat"])
+	var short_legs: bool = bool(sp["short"])
+	var pts: bool = bool(sp["points"])
+	var is_dog: bool = (species == "dog")
+	var is_rabbit: bool = (species == "rabbit")
+	var eye_col: Color = sp["eye"]
+	var ext_col: Color = mask if has_mask else fur
+
+	var hy: float = 0.60
+	var hz: float = 0.07
+	if short_legs:
+		hy = 0.48
+	if blanket:
+		hy = 0.50
+		hz = 0.16
+
+	# ---- GÖVDE (oturur poz) ----
+	if not blanket:
+		var body_y: float = 0.22 if short_legs else 0.27
+		var body_h: float = 0.40 if short_legs else 0.50
+		for sx: float in [-1.0, 1.0]:
+			add_sphere(node, 0.17 * fl, Vector3(sx * 0.12, 0.14, -0.04), fur, Vector3(1.0, 0.9, 1.25), 0.010)
+		add_capsule(node, 0.17 * fl, body_h, Vector3(0.0, body_y, 0.0), fur, Vector3(-6.0, 0.0, 0.0), 0.010)
+		add_sphere(node, 0.115, Vector3(0.0, body_y + 0.01, 0.12), belly, Vector3(0.95, 1.25, 0.55), 0.0)
+		var leg_h: float = 0.18 if short_legs else 0.30
+		var paw_col: Color = ext_col if pts else fur.lightened(0.10)
+		for sx: float in [-1.0, 1.0]:
+			add_capsule(node, 0.05, leg_h, Vector3(sx * 0.085, leg_h * 0.5, 0.16), fur, Vector3.ZERO, 0.008)
+			add_sphere(node, 0.058, Vector3(sx * 0.085, 0.03, 0.19), paw_col, Vector3(1.0, 0.6, 1.3), 0.007)
+		if bool(sp["stripes"]):
+			add_torus(node, 0.165 * fl, 0.20 * fl, Vector3(0.0, body_y - 0.04, 0.0), accent)
+			add_torus(node, 0.165 * fl, 0.20 * fl, Vector3(0.0, body_y + 0.05, 0.0), accent)
+	else:
+		for sx: float in [-1.0, 1.0]:
+			add_sphere(node, 0.052, Vector3(sx * 0.10, 0.40, 0.40), ext_col if pts else fur.lightened(0.10), Vector3(1.0, 0.7, 1.3), 0.007)
+
+	# ---- KUYRUK ----
+	if not blanket:
+		var tail_t: String = String(sp["tail"])
+		var tail_col: Color = ext_col if pts else fur
+		if tail_t == "long" or tail_t == "fluffy":
+			var tr: float = 0.04 * (1.5 if tail_t == "fluffy" else 1.0)
+			add_capsule(node, tr, 0.30, Vector3(0.0, 0.226, -0.323), fur, Vector3(-55.0, 0.0, 0.0), 0.007)
+			add_capsule(node, tr, 0.28, Vector3(0.0, 0.449, -0.47), tail_col if tail_t == "long" else fur, Vector3(-10.0, 0.0, 0.0), 0.007)
+			if bool(sp["stripes"]):
+				add_torus(node, tr * 0.8, tr * 1.25, Vector3(0.0, 0.40, -0.46), accent, Vector3(-10.0, 0.0, 0.0))
+		elif tail_t == "wag":
+			add_capsule(node, 0.04, 0.28, Vector3(0.0, 0.267, -0.294), fur, Vector3(-35.0, 0.0, 0.0), 0.007)
+		elif tail_t == "curl":
+			add_torus(node, 0.035 * fl, 0.085 * fl, Vector3(0.0, 0.32, -0.24), fur, Vector3(90.0, 0.0, 0.0))
+		elif tail_t == "pom":
+			add_sphere(node, 0.07, Vector3(0.0, 0.14, -0.22), Color("#fffaf2"), Vector3.ONE, 0.007)
+
+	# ---- BAŞ ----
+	var hc: Vector3 = Vector3(0.0, hy, hz)
+	var head_sx: float = 1.12 if (flat or fl > 1.3) else 1.05
+	add_sphere(node, 0.19, hc, fur, Vector3(head_sx, 0.96, 1.0), 0.011)
+	if fl >= 1.15:
+		for sx: float in [-1.0, 1.0]:
+			add_sphere(node, 0.095 * fl, hc + Vector3(sx * 0.13, -0.06, 0.07), fur, Vector3(1.0, 0.9, 0.9), 0.008)
+	if fl >= 1.45 and is_dog:
+		add_sphere(node, 0.12 * (fl * 0.8), hc + Vector3(0.0, 0.17, -0.01), fur, Vector3(1.1, 0.8, 1.1), 0.009)
+
+	var tip_z: float = 0.20
+	if is_dog:
+		var mz_col: Color = mask if has_mask else belly.lerp(fur, 0.35)
+		var m_center: float = 0.14 + snout * 0.08
+		var m_scale: float = 0.9 + snout * 1.4
+		add_sphere(node, 0.085, hc + Vector3(0.0, -0.055, m_center), mz_col, Vector3(0.95, 0.78, m_scale), 0.008)
+		tip_z = m_center + 0.085 * m_scale
+		add_sphere(node, 0.04, hc + Vector3(0.0, -0.022, tip_z - 0.012), Color("#231815"), Vector3(1.2, 0.85, 0.9), 0.005)
+		add_sphere(node, 0.012, hc + Vector3(-0.01, -0.008, tip_z + 0.012), Color.WHITE, Vector3.ONE, 0.0, 0.8)
+		add_sphere(node, 0.036, hc + Vector3(0.0, -0.125, tip_z - 0.07), Color("#e8788a"), Vector3(1.0, 0.45, 1.3), 0.004)
+	else:
+		var m_z: float = 0.12 if flat else 0.16
+		var m_col: Color = mask if has_mask else belly
+		add_sphere(node, 0.07, hc + Vector3(0.0, -0.06, m_z), m_col, Vector3(1.1, 0.8, 0.8), 0.0)
+		add_sphere(node, 0.024, hc + Vector3(0.0, -0.035, m_z + 0.05), Color("#e07a86") if not is_rabbit else Color("#d97b86"), Vector3(1.2, 0.8, 0.9), 0.004)
+		var mouth_c: Color = Color("#4a2e22")
+		for sx: float in [-1.0, 1.0]:
+			add_cyl(node, 0.0035, 0.0035, 0.05, hc + Vector3(sx * 0.026, -0.093, m_z + 0.042), mouth_c, Vector3(0.0, 0.0, sx * 65.0), 0.0)
+		tip_z = m_z + 0.06
+
+	# ---- GÖZLER (büyük parlak bebek bakışı) ----
+	if has_patch:
+		add_sphere(node, 0.078, hc + Vector3(-0.085, 0.04, 0.115), patch, Vector3(1.0, 1.1, 0.55), 0.0)
+	var pupil_col: Color = Color("#120a06")
+	for sx: float in [-1.0, 1.0]:
+		var ex: float = sx * 0.078
+		add_sphere(node, 0.040, hc + Vector3(ex, 0.035, 0.150), eye_col, Vector3(1.0, 1.1, 0.55), 0.0)
+		add_sphere(node, 0.024, hc + Vector3(ex, 0.033, 0.165), pupil_col, Vector3(1.0, 1.15, 0.5), 0.0)
+		add_sphere(node, 0.012, hc + Vector3(ex + 0.012, 0.050, 0.176), Color.WHITE, Vector3.ONE, 0.0, 0.9)
+		if is_dog and (has_mask or has_patch):
+			add_sphere(node, 0.017, hc + Vector3(ex, 0.095, 0.14), accent.lightened(0.1), Vector3(1.3, 0.8, 0.6), 0.0)
+	if is_rabbit:
+		for sx: float in [-1.0, 1.0]:
+			add_sphere(node, 0.06, hc + Vector3(sx * 0.10, -0.075, 0.115), Color("#f6e9d8"), Vector3(1.1, 0.9, 0.7), 0.0)
+
+	# ---- BIYIKLAR (kedi) ----
+	if species == "cat":
+		var wh_col: Color = Color("#f4eee4") if fur.v < 0.40 else Color("#5a4636")
+		for sx: float in [-1.0, 1.0]:
+			add_cyl(node, 0.004, 0.004, 0.17, hc + Vector3(sx * 0.17, -0.045, 0.12), wh_col, Vector3(0.0, 0.0, 82.0 * sx), 0.0)
+			add_cyl(node, 0.004, 0.004, 0.16, hc + Vector3(sx * 0.17, -0.075, 0.12), wh_col, Vector3(0.0, 0.0, 98.0 * sx), 0.0)
+		if bool(sp["stripes"]):
+			for ox: float in [-0.05, 0.0, 0.05]:
+				add_capsule(node, 0.011, 0.09, hc + Vector3(ox, 0.15, 0.10), accent, Vector3(65.0, 0.0, ox * 120.0), 0.0)
+
+	# ---- KULAKLAR ----
+	var ear_col: Color = fur.darkened(0.14)
+	if species == "cat":
+		ear_col = fur
+	if has_mask:
+		ear_col = mask
+	if has_patch:
+		ear_col = patch
+	var inner_pink: Color = Color("#e8909a")
+	if ear_t == "point" or ear_t == "point_big" or ear_t == "point_small":
+		var eh: float = 0.17
+		var er: float = 0.075
+		if ear_t == "point_big":
+			eh = 0.23
+			er = 0.095
+		elif ear_t == "point_small":
+			eh = 0.12
+			er = 0.06
+		for sx: float in [-1.0, 1.0]:
+			add_cyl(node, 0.006, er, eh, hc + Vector3(sx * 0.12, 0.165 + eh * 0.15, -0.02), ear_col, Vector3(6.0, 0.0, -sx * 15.0), 0.008)
+			add_cyl(node, 0.003, er * 0.62, eh * 0.72, hc + Vector3(sx * 0.12, 0.155 + eh * 0.12, 0.012), inner_pink, Vector3(6.0, 0.0, -sx * 15.0), 0.0)
+	elif ear_t == "fold":
+		for sx: float in [-1.0, 1.0]:
+			add_capsule(node, 0.052, 0.15, hc + Vector3(sx * 0.14, 0.12, 0.05), ear_col, Vector3(62.0, 0.0, sx * 28.0), 0.008)
+	elif ear_t == "floppy":
+		for sx: float in [-1.0, 1.0]:
+			add_capsule(node, 0.066, 0.28, hc + Vector3(sx * 0.19, -0.06, 0.0), ear_col, Vector3(0.0, 0.0, sx * 12.0), 0.008)
+	elif ear_t == "floppy_long":
+		for sx: float in [-1.0, 1.0]:
+			add_capsule(node, 0.068, 0.38, hc + Vector3(sx * 0.19, -0.11, 0.0), ear_col, Vector3(0.0, 0.0, sx * 8.0), 0.008)
+	elif ear_t == "rabbit":
+		for sx: float in [-1.0, 1.0]:
+			add_capsule(node, 0.05, 0.40, hc + Vector3(sx * 0.075, 0.30, -0.01), fur, Vector3(0.0, 0.0, -sx * 7.0), 0.008)
+			add_capsule(node, 0.026, 0.30, hc + Vector3(sx * 0.075, 0.30, 0.03), inner_pink, Vector3(0.0, 0.0, -sx * 7.0), 0.0)
+
+	# ---- TASMA + KÜNYE ----
+	if not is_rabbit:
+		var collars: Array[Color] = [Color("#d9483b"), Color("#3b8ed9"), Color("#52a849"), Color("#9b59d0"), Color("#e6a02e")]
+		var cidx: int = absi(pet_label.hash()) % collars.size()
+		add_torus(node, 0.115, 0.15, hc + Vector3(0.0, -0.165, -0.015), collars[cidx], Vector3(10.0, 0.0, 0.0))
+		add_sphere(node, 0.030, hc + Vector3(0.0, -0.195, 0.115), Color("#f0c24a"), Vector3(1.0, 1.0, 0.5), 0.004)
+
+func _build_parrot(node: Node3D, sp: Dictionary) -> void:
+	var fur: Color = sp["fur"]
+	var crest: Color = sp["accent"]
+	add_sphere(node, 0.21, Vector3(0.0, 0.30, 0.0), fur, Vector3(0.95, 1.25, 0.90), 0.010)
+	add_sphere(node, 0.15, Vector3(0.0, 0.30, 0.10), fur.lightened(0.06), Vector3(0.8, 1.1, 0.5), 0.0)
+	for sx: float in [-1.0, 1.0]:
+		add_capsule(node, 0.07, 0.34, Vector3(sx * 0.20, 0.30, -0.02), fur.darkened(0.07), Vector3(0.0, 0.0, sx * 10.0), 0.008)
+		add_box(node, Vector3(0.05, 0.03, 0.09), Vector3(sx * 0.07, 0.015, 0.06), Color("#e69a3c"), Vector3.ZERO, 0.004)
+	add_capsule(node, 0.05, 0.30, Vector3(0.0, 0.14, -0.20), crest, Vector3(32.0, 0.0, 0.0), 0.008)
+	var head: Vector3 = Vector3(0.0, 0.60, 0.04)
+	add_sphere(node, 0.17, head, fur, Vector3(1.0, 0.98, 1.0), 0.011)
+	for i: int in range(5):
+		var o: float = float(i - 2)
+		add_capsule(node, 0.028, 0.20, head + Vector3(o * 0.04, 0.19, -0.03 - absf(o) * 0.025), crest, Vector3(-28.0 - absf(o) * 6.0, 0.0, o * -13.0), 0.007)
+	add_cyl(node, 0.0, 0.065, 0.13, head + Vector3(0.0, -0.045, 0.18), Color("#3a3a40"), Vector3(112.0, 0.0, 0.0), 0.007)
+	for sx: float in [-1.0, 1.0]:
+		add_sphere(node, 0.040, head + Vector3(sx * 0.075, 0.03, 0.13), Color("#1a0f0a"), Vector3(1.0, 1.1, 0.55), 0.0)
+		add_sphere(node, 0.013, head + Vector3(sx * 0.075 + 0.012, 0.048, 0.152), Color.WHITE, Vector3.ONE, 0.0, 0.9)
+		add_sphere(node, 0.038, head + Vector3(sx * 0.125, -0.045, 0.09), Color("#f2985a"), Vector3(1.0, 0.8, 0.5), 0.0)
+
+# ==============================================================================
+# SOFT DOKULAR (Contact shadow + pencere ışığı)
+# ==============================================================================
+func _init_soft_textures() -> void:
+	var img_s: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y: int in range(64):
+		for x: int in range(64):
+			var dx: float = (float(x) - 31.5) / 32.0
+			var dy: float = (float(y) - 31.5) / 32.0
+			var d: float = clampf(sqrt(dx * dx + dy * dy), 0.0, 1.0)
+			var a: float = pow(1.0 - d, 1.55) * 0.60
+			img_s.set_pixel(x, y, Color(0.20, 0.12, 0.08, a))
+	tex_soft_shadow = ImageTexture.create_from_image(img_s)
+
+	var img_l: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y: int in range(64):
+		for x: int in range(64):
+			var fx: float = absf(float(x) - 31.5) / 32.0
+			var fy: float = absf(float(y) - 31.5) / 32.0
+			var edge: float = clampf((1.0 - fx) * 3.5, 0.0, 1.0) * clampf((1.0 - fy) * 3.5, 0.0, 1.0)
+			var mull: float = 1.0
+			if absf(float(x) - 31.5) < 2.2 or absf(float(y) - 31.5) < 2.2:
+				mull = 0.25
+			img_l.set_pixel(x, y, Color(1.0, 1.0, 1.0, 0.30 * edge * mull))
+	tex_sun_patch = ImageTexture.create_from_image(img_l)

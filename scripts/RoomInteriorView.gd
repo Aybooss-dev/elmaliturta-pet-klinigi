@@ -287,7 +287,7 @@ func enter_room(room_id: String, waiting_for_room_pet: String = "") -> void:
 	_update_camera_transform()
 
 	_rebuild_3d_doctor()
-	doc_pos_3d = Vector3(-0.2, 0.0, 1.45)
+	doc_pos_3d = Vector3(-2.3, 0.0, 1.75)
 	doc_target_3d = doc_pos_3d
 	doc_3d.position = doc_pos_3d
 	doc_3d.rotation.y = 0.0
