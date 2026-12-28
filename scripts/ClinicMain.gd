@@ -5,56 +5,15 @@ const TreatmentMiniGameScript = preload("res://scripts/TreatmentMiniGame.gd")
 const RoomInteriorViewScript = preload("res://scripts/RoomInteriorView.gd")
 const UIIconsScript = preload("res://scripts/UIIcons.gd")
 
-const MAP_ASPECT: float = 1158.0 / 884.0
-
-# İç duvar ve zemin sınırlarına milimetrik oturan (çatıya/bahçeye taşmayan!) oda poligonları
-const ROOM_POLYGONS: Dictionary = {
-	"reception": {
-		"center": Vector2(0.28, 0.54),
-		"poly": [
-			Vector2(0.14, 0.30),
-			Vector2(0.47, 0.38),
-			Vector2(0.48, 0.62),
-			Vector2(0.38, 0.76),
-			Vector2(0.06, 0.58)
-		]
-	},
-	"exam": {
-		"center": Vector2(0.70, 0.62),
-		"poly": [
-			Vector2(0.66, 0.36),
-			Vector2(0.89, 0.44),
-			Vector2(0.76, 0.85),
-			Vector2(0.54, 0.74)
-		]
-	},
-	"lab": {
-		"center": Vector2(0.37, 0.17),
-		"poly": [
-			Vector2(0.28, 0.04),
-			Vector2(0.57, 0.05),
-			Vector2(0.47, 0.33),
-			Vector2(0.17, 0.25)
-		]
-	},
-	"ultrasound": {
-		"center": Vector2(0.64, 0.19),
-		"poly": [
-			Vector2(0.62, 0.05),
-			Vector2(0.77, 0.09),
-			Vector2(0.68, 0.32),
-			Vector2(0.52, 0.27)
-		]
-	},
-	"ward": {
-		"center": Vector2(0.84, 0.25),
-		"poly": [
-			Vector2(0.80, 0.10),
-			Vector2(0.96, 0.15),
-			Vector2(0.90, 0.39),
-			Vector2(0.72, 0.33)
-		]
-	}
+const MAP_ASPECT=1.5
+const ROOM_POLYGONS={
+	"home":{"center":Vector2(0.503,0.143),"poly":[Vector2(0.215,0.055),Vector2(0.79,0.055),Vector2(0.79,0.238),Vector2(0.215,0.238)]},
+	"lab":{"center":Vector2(0.198,0.337),"poly":[Vector2(0.07,0.249),Vector2(0.325,0.249),Vector2(0.325,0.47),Vector2(0.07,0.47)]},
+	"ultrasound":{"center":Vector2(0.459,0.337),"poly":[Vector2(0.326,0.249),Vector2(0.591,0.249),Vector2(0.591,0.47),Vector2(0.326,0.47)]},
+	"ward":{"center":Vector2(0.762,0.337),"poly":[Vector2(0.593,0.249),Vector2(0.932,0.249),Vector2(0.932,0.47),Vector2(0.593,0.47)]},
+	"reception":{"center":Vector2(0.309,0.578),"poly":[Vector2(0.07,0.49),Vector2(0.549,0.49),Vector2(0.549,0.75),Vector2(0.07,0.75)]},
+	"exam":{"center":Vector2(0.741,0.578),"poly":[Vector2(0.55,0.49),Vector2(0.932,0.49),Vector2(0.932,0.75),Vector2(0.55,0.75)]},
+	"xray":{"center":Vector2(0.501,0.858),"poly":[Vector2(0.192,0.77),Vector2(0.81,0.77),Vector2(0.81,1),Vector2(0.192,1)]},
 }
 
 const FORM_THEMES: Dictionary = {
@@ -226,10 +185,10 @@ const PATIENT_CASES: Array[Dictionary] = [
 		"rep": 5
 	},
 	{
-		"room": "exam",
+		"room": "xray",
 		"minigame": "xray_bone",
 		"pet": "Bisküvi (Corgi)",
-		"symptom": "Merdivenden atlarken ön patisini burktu; taşınabilir röntgenle kırık hattını bulup 3 atel klipsini sabitle!",
+		"symptom": "Merdivenden atlarken ön patisini burktu; röntgenle kırık hattını bulup 3 atel klipsini sabitle!",
 		"base_reward": 58,
 		"rep": 5
 	},
@@ -370,7 +329,7 @@ const PATIENT_CASES: Array[Dictionary] = [
 		"rep": 9
 	},
 	{
-		"room": "ultrasound",
+		"room": "xray",
 		"minigame": "xray_bone",
 		"pet": "Korsan (Terrier)",
 		"symptom": "Bahçe duvarından atlarken arka bacağını incitmiş; dijital röntgen taraması ve ortopedik atel lazım!",
@@ -386,7 +345,7 @@ const PATIENT_CASES: Array[Dictionary] = [
 		"rep": 9
 	},
 	{
-		"room": "ultrasound",
+		"room": "xray",
 		"minigame": "xray_bone",
 		"pet": "Duman (Rus Mavisi)",
 		"symptom": "Pati tarak kemiğinde çatlak şüphesi var; röntgen merceğiyle kırığı bulup 3 noktadan sabitle!",
@@ -461,9 +420,7 @@ var sync_status_lbl: Label
 
 func _ready() -> void:
 	rng.randomize()
-	clinic_tex = GameState.load_art_texture("res://assets/images/clinic_isometric_hd.png")
-	if clinic_tex == null:
-		clinic_tex = GameState.load_art_texture("res://assets/images/clinic_isometric.jpg")
+	clinic_tex = GameState.load_art_texture("res://assets/images/house.png")
 
 	_build_ui()
 	resized.connect(_apply_responsive_layout)
@@ -1019,6 +976,7 @@ func _on_overlay_draw() -> void:
 	var map_rect: Rect2 = _get_drawn_map_rect()
 	for r_key: Variant in ROOM_POLYGONS.keys():
 		var room_id: String = String(r_key)
+		if room_id=="home":continue
 		var r: Dictionary = GameState.rooms[room_id]
 		var poly: PackedVector2Array = _get_room_screen_polygon(room_id, map_rect)
 		var is_hover: bool = (hovered_room == room_id)
@@ -1076,6 +1034,9 @@ func _on_overlay_gui_input(event: InputEvent) -> void:
 					break
 
 func _on_room_clicked(room_id: String) -> void:
+	if room_id=="home":
+		_go_home()
+		return
 	SoundManager.play_click()
 	var r: Dictionary = GameState.rooms[room_id]
 	if not bool(r["unlocked"]):
@@ -1083,17 +1044,26 @@ func _on_room_clicked(room_id: String) -> void:
 	else:
 		_enter_3d_room(room_id)
 
-func _enter_3d_room(room_id: String) -> void:
+func _enter_3d_room(room_id: String, patient_index: int = -1) -> void:
 	actors_layer.call("command_doctor_to_room", room_id)
 	var pet_for_room: String = _find_waiting_pet_for_room(room_id)
 	map_holder.visible = false
 	room_interior_view.visible = true
-	room_interior_view.call("enter_room", room_id, pet_for_room)
+	room_interior_view.call("enter_room", room_id, pet_for_room if patient_index < 0 else String(waiting_patients[patient_index]["pet"]), _is_xray(room_id, patient_index))
 
 func _exit_room_to_map() -> void:
 	room_interior_view.visible = false
 	map_holder.visible = true
 	_refresh_all()
+
+func _is_xray(room_id: String, idx: int = -1) -> bool:
+	if room_id=="xray":return true
+	if idx >= 0:
+		return waiting_patients[idx].get("minigame") == "xray_bone"
+	for patient: Dictionary in waiting_patients:
+		if patient["room"] == room_id:
+			return patient.get("minigame") == "xray_bone"
+	return false
 
 func _find_waiting_pet_for_room(room_id: String) -> String:
 	for p: Dictionary in waiting_patients:
@@ -1140,14 +1110,16 @@ func _layout_room_overlays() -> void:
 		var screen_pt: Vector2 = map_rect.position + Vector2(center_norm.x * map_rect.size.x, (center_norm.y - 0.04) * map_rect.size.y)
 		badge.reset_size()
 		var bsize: Vector2 = badge.get_combined_minimum_size()
-		badge.position = screen_pt - bsize * 0.5
+		var scale_factor=clampf(map_rect.size.x*.24/maxf(1,bsize.x),.48,1.)
+		badge.scale=Vector2.ONE*scale_factor
+		badge.position = screen_pt - bsize * 0.5 * scale_factor
 		badge.size = bsize
 
 	overlay_canvas.queue_redraw()
 
 func _refresh_all() -> void:
 	var ward_occ: int = GameState.get_occupied_ward_count()
-	var ward_txt: String = " • Yatan %d/3" % ward_occ if bool(GameState.rooms["ward"]["cleaned"]) else ""
+	var ward_txt: String = " • Yatan %d/8" % ward_occ if bool(GameState.rooms["ward"]["cleaned"]) else ""
 	if is_portrait_mode:
 		hud_info_lbl.text = "Gün %d • %d Altın • %d İtibar" % [GameState.day, GameState.coins, GameState.reputation]
 	else:
@@ -1163,6 +1135,10 @@ func _refresh_all() -> void:
 	# Dar odalardan taşmayan kompakt, ikonlu harita rozetleri!
 	for r_key: Variant in room_badges.keys():
 		var room_id: String = String(r_key)
+		if room_id=="home":
+			room_badges[room_id].text="Çatı katı · Evim"
+			_style_btn(room_badges[room_id],Color("#923127"),Color("#502b1c"))
+			continue
 		var r: Dictionary = GameState.rooms[room_id]
 		var badge: Button = room_badges[room_id]
 		var short_name: String = _compact_badge_name(room_id)
@@ -1181,7 +1157,7 @@ func _refresh_all() -> void:
 			if room_id == "ward":
 				badge.icon = UIIconsScript.get_icon("bed", 16)
 				var ready_c: int = GameState.get_ready_to_discharge_ward_count()
-				badge.text = "%s (%d Hazır!)" % [short_name, ready_c] if ready_c > 0 else "%s %d/3" % [short_name, ward_occ]
+				badge.text = "%s (%d Hazır!)" % [short_name, ready_c] if ready_c > 0 else "%s %d/8" % [short_name, ward_occ]
 			else:
 				badge.icon = UIIconsScript.get_icon("door", 16)
 				badge.text = "%s Sv.%d" % [short_name, int(r["level"])]
@@ -1194,7 +1170,7 @@ func _refresh_all() -> void:
 	elif not bool(GameState.rooms["lab"]["unlocked"]):
 		quest_banner_lbl.text = "Hedef: Patiye batan pisi pisi otlarını çıkar, kazanımları topla ve 140 Altın ile 'Lab' odasını aç!"
 	elif not bool(GameState.rooms["ward"]["unlocked"]):
-		quest_banner_lbl.text = "Hedef: 220 Altın biriktirerek 3 yataklı 'Yatar Hasta Odası'nı hizmete aç!"
+		quest_banner_lbl.text = "Hedef: 220 Altın biriktirerek 8 yataklı 'Yatar Hasta Odası'nı hizmete aç!"
 	elif not bool(GameState.rooms["ultrasound"]["unlocked"]):
 		quest_banner_lbl.text = "Hedef: Son kilitli oda olan 'Ultrason'u (320 Altın) açarak Başhekim rozetini kazan!"
 	else:
@@ -1205,7 +1181,7 @@ func _refresh_all() -> void:
 
 	if room_interior_view != null and room_interior_view.visible:
 		var cur_r: String = String(room_interior_view.get("current_room_id"))
-		room_interior_view.call("set_room_patient_label", _find_waiting_pet_for_room(cur_r))
+		room_interior_view.call("set_room_patient_label", _find_waiting_pet_for_room(cur_r), _is_xray(cur_r))
 
 	call_patient_btn.disabled = (not GameState.is_clinic_ready_for_patients()) or (waiting_patients.size() >= 4)
 	_rebuild_patient_cards()
@@ -1215,6 +1191,7 @@ func _compact_badge_name(room_id: String) -> String:
 	match room_id:
 		"reception": return "Resepsiyon"
 		"exam": return "Muayene"
+		"xray": return "Röntgen"
 		"lab": return "Lab"
 		"ultrasound": return "Ultrason"
 		"ward": return "Yatış"
@@ -1224,6 +1201,7 @@ func _short_room_name(room_id: String) -> String:
 	match room_id:
 		"reception": return "Resepsiyon"
 		"exam": return "Muayene"
+		"xray": return "Röntgen"
 		"lab": return "Laboratuvar"
 		"ultrasound": return "Ultrason"
 		"ward": return "Yatar Hasta Odası"
@@ -1410,7 +1388,7 @@ func _spawn_patient(ring_bell: bool = true) -> void:
 	_rebuild_patient_cards()
 	if room_interior_view != null and room_interior_view.visible:
 		var cur_r: String = String(room_interior_view.get("current_room_id"))
-		room_interior_view.call("set_room_patient_label", _find_waiting_pet_for_room(cur_r))
+		room_interior_view.call("set_room_patient_label", _find_waiting_pet_for_room(cur_r), _is_xray(cur_r))
 
 func _rebuild_patient_cards() -> void:
 	if patient_list_box == null:
@@ -1501,7 +1479,7 @@ func _handle_patient_card_pressed(patient_idx: int) -> void:
 	var p: Dictionary = waiting_patients[patient_idx]
 	var target_r: String = String(p["room"])
 
-	_enter_3d_room(target_r)
+	_enter_3d_room(target_r, patient_idx)
 
 	if target_r == "ward":
 		if GameState.has_free_ward_bed():
@@ -1513,7 +1491,7 @@ func _handle_patient_card_pressed(patient_idx: int) -> void:
 				room_interior_view.call("refresh_room_ui")
 				_spawn_floating_text("+ %s, Yatak %d'e yatırıldı!" % [String(p["pet"]), bed_i + 1], Color("#5f783d"))
 		else:
-			_spawn_floating_text("! Yatar Hasta Odası'ndaki 3 yatak da dolu!", Color("#a3382b"))
+			_spawn_floating_text("! Yatar Hasta Odası'ndaki 8 yatak da dolu!", Color("#a3382b"))
 	else:
 		_open_treatment_modal(patient_idx)
 
@@ -1523,7 +1501,7 @@ func _on_interior_start_treatment(room_id: String) -> void:
 			_open_treatment_modal(i)
 			return
 
-func _on_interior_admit_to_ward() -> void:
+func _on_interior_admit_to_ward(slot: int) -> void:
 	if not GameState.has_free_ward_bed():
 		_spawn_floating_text("! Boş yatak yok!", Color("#a3382b"))
 		return
@@ -1541,7 +1519,7 @@ func _on_interior_admit_to_ward() -> void:
 
 	var p: Dictionary = waiting_patients[found_idx]
 	var rw: int = int(round(float(p["base_reward"]) * 1.45))
-	var bed_i: int = GameState.admit_patient_to_ward(String(p["pet"]), String(p["symptom"]), rw, int(p["rep"]) + 3)
+	var bed_i: int = GameState.admit_patient_to_ward(String(p["pet"]), String(p["symptom"]), rw, int(p["rep"]) + 3, slot)
 	if bed_i >= 0:
 		SoundManager.play_heal_tick(1.1)
 		waiting_patients.remove_at(found_idx)
@@ -1735,3 +1713,71 @@ func _style_btn(btn: Button, bg_col: Color, border_col: Color) -> void:
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", normal)
 	btn.add_theme_stylebox_override("disabled", disabled_st)
+
+var attic:Control
+var home_cat:TextureRect
+var home_doc:TextureRect
+
+func _go_home():
+	if is_instance_valid(attic):return
+	SoundManager.play_click()
+	spawn_timer.paused=true
+	attic=ColorRect.new()
+	attic.color=Color("#402519")
+	attic.name="Evim"
+	attic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(attic)
+	var fit=AspectRatioContainer.new()
+	fit.ratio=1.5
+	fit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	attic.add_child(fit)
+	var scene=TextureRect.new()
+	scene.texture=load("res://assets/images/attic.png")
+	scene.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	fit.add_child(scene)
+	home_cat=_home_sprite(scene,.31,.71,.42,.93)
+	home_doc=_home_sprite(scene,.455,.315,.665,.967)
+	_refresh_home()
+	var leave=_make_btn("Kliniğe dön",Color("#784937"),Color("#482a1c"),17)
+	_home_place(scene,leave,.025,.035,.265,.125)
+	leave.pressed.connect(_leave_home)
+	var dress=_make_btn("Gardırop",Color("#8e3126"),Color("#592b20"),19)
+	_home_place(scene,dress,.68,.705,.89,.8)
+	dress.pressed.connect(_edit_home)
+	var closet=Button.new()
+	closet.flat=true
+	closet.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	_home_place(scene,closet,.685,.13,.86,.7)
+	closet.pressed.connect(_edit_home)
+
+func _home_place(parent,node,l,t,r,b):
+	parent.add_child(node)
+	node.anchor_left=l
+	node.anchor_top=t
+	node.anchor_right=r
+	node.anchor_bottom=b
+
+func _home_sprite(parent,l,t,r,b):
+	var img=TextureRect.new()
+	img.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_home_place(parent,img,l,t,r,b)
+	return img
+
+func _refresh_home():
+	home_cat.texture=load("res://assets/dolap/turta%d.png"%GameState.cat_style)
+	home_doc.texture=GameState.look if GameState.custom_look() else null
+
+func _edit_home():
+	if not is_instance_valid(attic) or attic.has_node("Giyin"):return
+	var wardrobe=load("res://scenes/CharacterSelect.tscn").instantiate()
+	wardrobe.name="Giyin"
+	wardrobe.at_home=true
+	wardrobe.finished.connect(_refresh_home)
+	attic.add_child(wardrobe)
+
+func _leave_home():
+	attic.queue_free()
+	spawn_timer.paused=false
+	_refresh_all()

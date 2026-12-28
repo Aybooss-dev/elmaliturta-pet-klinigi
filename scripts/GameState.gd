@@ -77,8 +77,48 @@ const ACHIEVEMENT_DEFS: Dictionary = {
 
 var selected_gender: String = "female"
 var selected_outfit: String = "casual"
+# Zero retains the original material for that particular garment.
+const FABRICS = ["", "78753c", "8f3139", "a96532", "424a30"]
+const FABRIC_NAMES = ["Orijinal", "Zeytin", "Bordo", "Tarçın", "Orman"]
+var clothing: Array = [0,0,0,0]
+var layers:Array=[]
+var look:Texture2D
+const Closet=preload("res://scripts/Dolap.gd")
+func set_layers(raw):
+	layers=Closet.clean(raw,selected_gender)
+	look=Closet.render(layers,selected_gender) if not layers.is_empty() else null
+
+func custom_look()->bool:
+	return selected_outfit=="casual" and look!=null
+
+
+func fabric(piece: int, original: Color) -> Color:
+	if custom_look():return Closet.color(layers,piece,original)
+	var index := int(clothing[piece + (2 if selected_outfit == "scrubs" else 0)])
+	return original if index == 0 else Color(FABRICS[index])
+
+func read_clothing(raw: Variant) -> Array:
+	var clean := [0,0,0,0]
+	if raw is Array and raw.size()==4:
+		for j in range(4):
+			if typeof(raw[j]) in [TYPE_INT,TYPE_FLOAT] and int(raw[j]) in range(FABRICS.size()):
+				clean[j]=int(raw[j])
+	return clean
+
 var doctor_name: String = "Dr. Elif"
-var cat_name: String = "Turta"
+const cat_name="Turta"
+var cat_style:int=1
+func choose_cat(value):
+	cat_style=int(value) if (value is float or value is int) and value>=0 and value<=6 else 1
+
+func update_wardrobe(new_name:String,outfit:String,tones:Array,pieces:Array,cat:int):
+	doctor_name=new_name.strip_edges().left(36)
+	selected_outfit=outfit
+	clothing=read_clothing(tones)
+	set_layers(pieces)
+	choose_cat(cat)
+	save_game()
+	state_changed.emit()
 
 var coins: int = 60
 var reputation: int = 0
@@ -89,7 +129,7 @@ var intro_completed: bool = false
 var rooms: Dictionary = {}
 var unlocked_achievements: Array[String] = []
 
-# Yatar Hasta Odası — 3 Yatak Durumu
+# Yatar Hasta Odası — 6 kafes ve 2 yoğun bakım ünitesi
 # Her dolu yatak: { "occupied": true, "pet": "...", "note": "...", "recovery": 0.0..100.0, "need": "" / "food" / "serum" / "love", "reward": 160, "rep": 10 }
 var ward_beds: Array[Dictionary] = []
 
@@ -113,12 +153,11 @@ func _apply_mobile_ui_scale() -> void:
 
 func reset_default_state() -> void:
 	unlocked_achievements = []
-	ward_beds = [
-		{"occupied": false, "pet": "", "note": "", "recovery": 0.0, "need": "", "reward": 0, "rep": 0},
-		{"occupied": false, "pet": "", "note": "", "recovery": 0.0, "need": "", "reward": 0, "rep": 0},
-		{"occupied": false, "pet": "", "note": "", "recovery": 0.0, "need": "", "reward": 0, "rep": 0}
-	]
+	ward_beds.clear()
+	for slot in range(8):
+		ward_beds.append({"occupied": false, "pet": "", "note": "", "recovery": 0.0, "need": "", "reward": 0, "rep": 0})
 	rooms = {
+		"xray":{"name":"Röntgen","unlocked":true,"cleaned":true,"level":1,"unlock_cost":0,"clean_cost":0,"upgrade_cost":210,"desc":"Bodrum kattaki röntgen odası."},
 		"reception": {
 			"name": "Resepsiyon & Bekleme Odası",
 			"unlocked": true,
@@ -157,7 +196,7 @@ func reset_default_state() -> void:
 			"unlock_cost": 220,
 			"clean_cost": 30,
 			"upgrade_cost": 320,
-			"desc": "3 özel bakım yatağıyla yatarak tedavi gören hastaların dinlendiği, mama ve serum bakımı aldığı oda."
+			"desc": "6 kafes ve 2 yoğun bakım ünitesiyle yatarak tedavi gören hastaların dinlendiği, mama ve serum bakımı aldığı oda."
 		},
 		"ultrasound": {
 			"name": "Ultrason & Görüntüleme",
@@ -171,11 +210,15 @@ func reset_default_state() -> void:
 		}
 	}
 
-func start_new_game(gender: String, outfit: String) -> void:
+func start_new_game(gender: String, outfit: String, garments: Array = [], chosen_name: String = "", pieces:Array=[],cat:int=1) -> void:
+	clothing = read_clothing(garments)
 	selected_gender = gender
+	set_layers(pieces)
 	selected_outfit = outfit
 	doctor_name = "Dr. Elif" if gender == "female" else "Dr. Mert"
-	cat_name = "Turta"
+	if not chosen_name.strip_edges().is_empty():
+		doctor_name = chosen_name.strip_edges()
+	choose_cat(cat)
 	coins = 60
 	reputation = 0
 	day = 1
@@ -285,10 +328,10 @@ func get_ready_to_discharge_ward_count() -> int:
 			c += 1
 	return c
 
-func admit_patient_to_ward(pet_name: String, note_text: String, base_reward: int, base_rep: int) -> int:
+func admit_patient_to_ward(pet_name: String, note_text: String, base_reward: int, base_rep: int, preferred: int = -1) -> int:
 	var needs: Array[String] = ["food", "serum", "love"]
 	for i: int in range(ward_beds.size()):
-		if not bool(ward_beds[i]["occupied"]):
+		if (preferred == -1 or i == preferred) and not bool(ward_beds[i]["occupied"]):
 			ward_beds[i] = {
 				"occupied": true,
 				"pet": pet_name,
@@ -396,8 +439,11 @@ func _build_save_dict() -> Dictionary:
 	return {
 		"selected_gender": selected_gender,
 		"selected_outfit": selected_outfit,
+		"clothing": clothing.duplicate(),
+		"layers":layers.duplicate(true),
 		"doctor_name": doctor_name,
 		"cat_name": cat_name,
+		"cat_style":cat_style,
 		"coins": coins,
 		"reputation": reputation,
 		"day": day,
@@ -454,8 +500,10 @@ func load_game() -> void:
 func _apply_save_dict(dict: Dictionary) -> void:
 	selected_gender = String(dict.get("selected_gender", "female"))
 	selected_outfit = String(dict.get("selected_outfit", "casual"))
+	clothing = read_clothing(dict.get("clothing",[]))
+	set_layers(dict.get("layers",[]))
 	doctor_name = String(dict.get("doctor_name", "Dr. Elif"))
-	cat_name = String(dict.get("cat_name", "Turta"))
+	choose_cat(dict.get("cat_style",1))
 	coins = int(dict.get("coins", 60))
 	reputation = int(dict.get("reputation", 0))
 	day = int(dict.get("day", 1))

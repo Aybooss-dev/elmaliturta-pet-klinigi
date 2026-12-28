@@ -10,8 +10,8 @@ var speaker_lbl: Label
 var dialog_lbl: Label
 var next_btn: Button
 var padlock_btn: Button
-var naming_box: HBoxContainer
-var cat_name_input: LineEdit
+
+
 
 var story_steps := [
 	{
@@ -29,7 +29,7 @@ var story_steps := [
 	{
 		"panel": "bottom",
 		"speaker": "Sürpriz Bir Karşılama!",
-		"text": "Yeşil ahşap kapıya yaklaştığında tozlu camın arkasında bir çift meraklı göz fark ediyorsun! Boynunda kırmızı elmalı tasmasıyla küçük bir tekir kedi içeride seni izliyor...",
+		"text": "Yeşil ahşap kapıya yaklaştığında tozlu camın arkasında bir çift meraklı göz fark ediyorsun! Küçük bir tekir kedi içeride seni izliyor...",
 		"btn": "Cama Hafifçe Dokun »"
 	},
 	{
@@ -41,7 +41,7 @@ var story_steps := [
 	{
 		"panel": "bottom_unlocked",
 		"speaker": "Kliniğin Yeni Maskotu!",
-		"text": "Kapı aralanır aralanmaz küçük tekir ayaklarına sürtünüp seni selamlıyor. Artık o, Elmalıturta Pet Kliniği'nin ayrılmaz maskotu ve uğuru! Ona ne isim vermek istersin?",
+		"text": "Kapı aralanır aralanmaz küçük tekir ayaklarına sürtünüp seni selamlıyor. Artık o, Elmalıturta Pet Kliniği'nin ayrılmaz maskotu ve uğuru! Tanıştıralım, adı Turta.",
 		"btn": "Kliniğe Gir ve İşe Başla! »"
 	}
 ]
@@ -130,32 +130,6 @@ func _build_ui() -> void:
 	bottom_row.add_theme_constant_override("separation", 16)
 	vbox.add_child(bottom_row)
 
-	# Kedi isimlendirme alanı (son adımda açılır)
-	naming_box = HBoxContainer.new()
-	naming_box.add_theme_constant_override("separation", 10)
-	naming_box.visible = false
-	bottom_row.add_child(naming_box)
-
-	var cat_lbl := Label.new()
-	cat_lbl.text = "Kedinin Adı:"
-	cat_lbl.add_theme_font_size_override("font_size", 19)
-	cat_lbl.add_theme_color_override("font_color", Color("#4e3320"))
-	naming_box.add_child(cat_lbl)
-
-	cat_name_input = LineEdit.new()
-	cat_name_input.text = GameState.cat_name
-	cat_name_input.custom_minimum_size = Vector2(200, 38)
-	cat_name_input.add_theme_font_size_override("font_size", 19)
-	var input_style := StyleBoxFlat.new()
-	input_style.bg_color = Color("#fffaf0")
-	input_style.border_color = Color("#8c5e3c")
-	input_style.set_border_width_all(2)
-	input_style.set_corner_radius_all(10)
-	input_style.content_margin_left = 10
-	cat_name_input.add_theme_stylebox_override("normal", input_style)
-	cat_name_input.add_theme_color_override("font_color", Color("#3b2313"))
-	naming_box.add_child(cat_name_input)
-
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom_row.add_child(spacer)
@@ -223,7 +197,6 @@ func _show_step(idx: int) -> void:
 	next_btn.text = String(data["btn"])
 
 	padlock_btn.visible = (panel_type == "bottom_lock")
-	naming_box.visible = (panel_type == "bottom_unlocked")
 
 func _advance_step() -> void:
 	if step_index + 1 < story_steps.size():
@@ -233,9 +206,6 @@ func _advance_step() -> void:
 
 func _finish_intro() -> void:
 	SoundManager.play_doorbell()
-	var chosen_cat: String = cat_name_input.text.strip_edges()
-	if chosen_cat != "":
-		GameState.cat_name = chosen_cat
 	GameState.intro_completed = true
 	GameState.save_game()
 	get_tree().change_scene_to_file("res://scenes/ClinicMain.tscn")

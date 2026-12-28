@@ -6,13 +6,32 @@ const UIIconsScript = preload("res://scripts/UIIcons.gd")
 
 signal back_to_map_requested
 signal start_patient_treatment_requested(room_id: String)
-signal admit_waiting_to_ward_requested
+signal admit_waiting_to_ward_requested(slot: int)
 signal floating_message_requested(msg: String, col: Color)
 signal cat_petted_inside
 
 var current_room_id: String = "reception"
 var room_patient_label: String = ""
 var factory: RefCounted
+const Rooms = preload("res://scripts/IllustratedRooms.gd")
+var decor := Rooms.new()
+var imaging_btn: Button
+var show_xray := false
+var xray_case := false
+var selected_slot := -1
+var built_key := ""
+var tour_mode := false
+var tour_index := -1
+func next_room() -> void:
+	tour_index = (tour_index + 1) % 5
+	enter_room(["reception","exam","ultrasound","xray","ward"][tour_index],"",tour_index==3)
+
+
+func _imaging_toggle() -> void:
+	show_xray = not show_xray
+	_rebuild_3d_furniture(current_room_id)
+	refresh_room_ui()
+
 
 var viewport_container: SubViewportContainer
 var sub_viewport: SubViewport
@@ -83,6 +102,7 @@ func _build_3d_viewport() -> void:
 
 	sub_viewport = SubViewport.new()
 	sub_viewport.own_world_3d = true
+	sub_viewport.size_changed.connect(_update_camera_transform)
 	sub_viewport.msaa_3d = Viewport.MSAA_4X
 	sub_viewport.handle_input_locally = false
 	viewport_container.add_child(sub_viewport)
@@ -122,6 +142,15 @@ func _build_3d_viewport() -> void:
 func _update_camera_transform() -> void:
 	if camera_3d == null:
 		return
+	if current_room_id != "lab":
+		var aspect := float(sub_viewport.size.x) / maxf(sub_viewport.size.y,1.0)
+		camera_3d.fov = 36.0
+		var distance := (12.4 if current_room_id == "ward" else (10.4 if show_xray else 11.55)) * clampf(1.33/maxf(aspect,.1),1.0,3.0)
+		var focus := Vector3(0,1.86,-.75)
+		camera_3d.position = focus + Vector3(sin(cam_yaw)*distance, distance*.285,cos(cam_yaw)*distance)
+		camera_3d.look_at(focus)
+		return
+	camera_3d.fov = 38.5
 	var radius: float = 6.65
 	var cam_x: float = sin(cam_yaw) * radius * 0.56
 	var cam_z: float = cos(cam_yaw) * radius
@@ -150,27 +179,39 @@ func _rebuild_3d_cat() -> void:
 	cat_paws = cparts["paws"]
 
 func _rebuild_3d_furniture(room_id: String) -> void:
+	var visual := "xray" if show_xray else room_id
+	var key := visual + "|" + room_patient_label
+	if key == built_key:
+		return
+	built_key = key
+	_update_camera_transform()
+	decor.targets.clear()
 	for ch: Node in room_decor_root.get_children():
 		ch.queue_free()
-	factory.call("build_themed_room", room_decor_root, room_id, room_patient_label)
+	if room_id == "lab":
+		factory.call("build_themed_room", room_decor_root, room_id, room_patient_label)
+	else:
+		decor.build(factory,room_decor_root,visual,room_patient_label)
 	_rebuild_3d_ward_pets()
 
 func _rebuild_3d_ward_pets() -> void:
 	for ch: Node in ward_pets_root.get_children():
 		ch.queue_free()
-	if current_room_id != "ward":
+	if tour_mode or current_room_id != "ward":
 		return
 	var r: Dictionary = GameState.rooms["ward"]
 	if not bool(r["cleaned"]):
 		return
 
-	var bed_xs: Array[float] = [-2.35, 0.0, 2.35]
-	for i: int in range(mini(3, GameState.ward_beds.size())):
+	var bed_xs = Rooms.SLOTS
+	for i: int in range(GameState.ward_beds.size()):
 		var b: Dictionary = GameState.ward_beds[i]
 		if bool(b["occupied"]):
 			var ready_dis: bool = (float(b["recovery"]) >= 100.0)
 			var blanket_col: Color = Color("#4d8c3c") if ready_dis else Color("#c25240")
-			factory.call("build_patient_pet_3d", ward_pets_root, String(b["pet"]), Vector3(bed_xs[i], 0.53, -1.02), true, blanket_col)
+			var y := .33 if i<3 else (1.77 if i<6 else 1.30)
+			var pet: Node3D = factory.call("build_patient_pet_3d", ward_pets_root, String(b["pet"]), Vector3(bed_xs[i],y,-2.23), true, blanket_col)
+			pet.scale = Vector3.ONE * .78
 
 func _spawn_3d_dust_clusters() -> void:
 	for ch: Node in dust_root.get_children():
@@ -179,9 +220,9 @@ func _spawn_3d_dust_clusters() -> void:
 	dust_nodes.clear()
 
 	var pts: Array[Vector3] = [
-		Vector3(-2.2, 0.0, 0.5),
-		Vector3(0.0, 0.0, 0.25),
-		Vector3(2.1, 0.0, 0.6),
+		Vector3(-2.2, 0.0, 1.14),
+		Vector3(0.0, 0.0, 0.78),
+		Vector3(2.06, 0.0, 0.93),
 		Vector3(-1.3, 0.0, 1.75),
 		Vector3(1.4, 0.0, 1.85)
 	]
@@ -271,23 +312,37 @@ func _build_overlay_ui() -> void:
 	add_child(station_btn)
 
 	ward_box = HBoxContainer.new()
-	ward_box.anchor_left = 0.02
-	ward_box.anchor_top = 0.125
-	ward_box.anchor_right = 0.98
-	ward_box.anchor_bottom = 0.37
+	ward_box.anchor_left = 0.31
+	ward_box.anchor_top = 0.676
+	ward_box.anchor_right = 0.69
+	ward_box.anchor_bottom = 0.89
 	ward_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	ward_box.add_theme_constant_override("separation", 10)
 	ward_box.visible = false
 	add_child(ward_box)
+	imaging_btn = _make_btn("Röntgen",Color("#657748"),Color("#3d492e"),14)
+	imaging_btn.pressed.connect(_imaging_toggle)
+	top_hb.add_child(imaging_btn)
+	if tour_mode:
+		back_btn.text = "Turu bitir"
+		var next_btn := _make_btn("Sonraki oda",Color("#6b7f46"),Color("#45542b"),16)
+		next_btn.pressed.connect(next_room)
+		top_hb.add_child(next_btn)
 
-func enter_room(room_id: String, waiting_for_room_pet: String = "") -> void:
+func enter_room(room_id: String, waiting_for_room_pet: String = "", is_xray: bool = false) -> void:
+	selected_slot = -1
+	is_xray=room_id=="xray" or is_xray
+	_rebuild_3d_cat()
+	xray_case = is_xray
+	show_xray = is_xray
+	target_ring_3d.visible = false
 	current_room_id = room_id
 	room_patient_label = waiting_for_room_pet
 	cam_yaw = 0.0
 	_update_camera_transform()
 
 	_rebuild_3d_doctor()
-	doc_pos_3d = Vector3(-2.3, 0.0, 1.75)
+	doc_pos_3d = Vector3(-1.92 if room_id == "reception" else -2.3, 0.0, 1.42)
 	doc_target_3d = doc_pos_3d
 	doc_3d.position = doc_pos_3d
 	doc_3d.rotation.y = 0.0
@@ -299,7 +354,7 @@ func enter_room(room_id: String, waiting_for_room_pet: String = "") -> void:
 	pending_action = Callable()
 
 	var r: Dictionary = GameState.rooms[room_id]
-	if not bool(r["cleaned"]):
+	if not tour_mode and not bool(r["cleaned"]):
 		_spawn_3d_dust_clusters()
 	else:
 		for ch: Node in dust_root.get_children():
@@ -310,7 +365,13 @@ func enter_room(room_id: String, waiting_for_room_pet: String = "") -> void:
 	_rebuild_3d_furniture(room_id)
 	refresh_room_ui()
 
-func set_room_patient_label(pet_lbl: String) -> void:
+func set_room_patient_label(pet_lbl: String, is_xray: bool = false) -> void:
+	is_xray=current_room_id=="xray" or is_xray
+	if pet_lbl == room_patient_label and is_xray == xray_case:
+		refresh_room_ui()
+		return
+	show_xray = is_xray
+	xray_case = is_xray
 	room_patient_label = pet_lbl
 	_rebuild_3d_furniture(current_room_id)
 	refresh_room_ui()
@@ -323,9 +384,22 @@ func refresh_room_ui() -> void:
 	var lvl: int = int(r["level"])
 
 	header_lbl.text = "%s (Sv.%d)" % [String(r["name"]), lvl]
+	imaging_btn.visible = false
+	imaging_btn.text = "Ultrason" if show_xray else "Röntgen"
+	if show_xray:
+		header_lbl.text = "Röntgen"
 	if doc_broom != null:
 		doc_broom.visible = not is_cleaned
 
+	if tour_mode:
+		doc_broom.visible = false
+		header_lbl.text = "%d / 5    %s" % [tour_index+1, "Röntgen" if show_xray else r["name"]]
+		upgrade_btn.hide()
+		imaging_btn.hide()
+		station_btn.hide()
+		ward_box.hide()
+		sub_hint_lbl.text = "Zemine dokunarak yürü  •  Odayı çevirmek için kaydır"
+		return
 	if not is_cleaned:
 		upgrade_btn.visible = false
 		station_btn.visible = false
@@ -343,10 +417,10 @@ func refresh_room_ui() -> void:
 
 		if current_room_id == "ward":
 			station_btn.visible = false
-			ward_box.visible = true
+			ward_box.visible = selected_slot >= 0
 			_rebuild_ward_beds_ui()
 			_rebuild_3d_ward_pets()
-			sub_hint_lbl.text = "Yatan hastaların bakımlarını yap, iyileşenleri taburcu et! • Zemine dokunarak yürü, kaydırarak kamerayı çevir"
+			sub_hint_lbl.text = "Kafese veya yoğun bakım ünitesine dokun • Paneli kapatmak için zemine dokun"
 		else:
 			ward_box.visible = false
 			if room_patient_label != "" and current_room_id != "reception":
@@ -360,8 +434,10 @@ func _rebuild_ward_beds_ui() -> void:
 	for ch: Node in ward_box.get_children():
 		ch.queue_free()
 
-	var bed_xs: Array[float] = [-2.35, 0.0, 2.35]
-	for i: int in range(GameState.ward_beds.size()):
+	var bed_xs = Rooms.SLOTS
+	if selected_slot < 0:
+		return
+	for i: int in [selected_slot]:
 		var b: Dictionary = GameState.ward_beds[i]
 		var card: PanelContainer = PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -373,7 +449,7 @@ func _rebuild_ward_beds_ui() -> void:
 		card.add_child(vb)
 
 		var bed_title: Label = Label.new()
-		bed_title.text = "Yatak %d" % (i + 1)
+		bed_title.text = ("Kafes %d" % (i+1)) if i<6 else ("Yoğun bakım %d" % (i-5))
 		bed_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bed_title.add_theme_font_size_override("font_size", 14)
 		bed_title.add_theme_color_override("font_color", Color("#7b4b2a"))
@@ -393,7 +469,7 @@ func _rebuild_ward_beds_ui() -> void:
 			var admit_btn: Button = _make_btn("+ Hasta Yatır", Color("#6b7f46"), Color("#45542b"), 13, "bed")
 			admit_btn.pressed.connect(func() -> void:
 				_walk_doctor_3d_to(Vector3(bx, 0.0, 0.05), func() -> void:
-					emit_signal("admit_waiting_to_ward_requested")
+					emit_signal("admit_waiting_to_ward_requested", i)
 				)
 			)
 			vb.add_child(admit_btn)
@@ -467,7 +543,7 @@ func _on_station_pressed() -> void:
 	)
 
 func _walk_doctor_3d_to(pt: Vector3, on_arrive: Callable = Callable()) -> void:
-	doc_target_3d = Vector3(clampf(pt.x, -3.25, 3.25), 0.0, clampf(pt.z, -0.7, 2.5))
+	doc_target_3d = _floor_limit(pt)
 	pending_action = on_arrive
 	target_ring_3d.position = Vector3(doc_target_3d.x, 0.03, doc_target_3d.z)
 	target_ring_3d.visible = true
@@ -505,6 +581,8 @@ func _process(delta: float) -> void:
 		key_dir = key_dir.normalized()
 		doc_pos_3d.x = clampf(doc_pos_3d.x + key_dir.x * 3.1 * delta, -3.25, 3.25)
 		doc_pos_3d.z = clampf(doc_pos_3d.z + key_dir.z * 3.1 * delta, -0.7, 2.5)
+		doc_pos_3d = _floor_limit(doc_pos_3d)
+		pending_action = Callable()
 		doc_target_3d = doc_pos_3d
 		target_ring_3d.visible = false
 		doc_3d.rotation.y = atan2(key_dir.x, key_dir.z)
@@ -564,7 +642,7 @@ func _process(delta: float) -> void:
 			(pw as Node3D).rotation_degrees.x = 0.0
 		cat_timer -= delta
 		if cat_timer <= 0.0:
-			cat_target_3d = Vector3(rng.randf_range(-2.7, 2.7), 0.0, rng.randf_range(0.1, 2.3))
+			cat_target_3d = Vector3(rng.randf_range(-2.7, 2.7), 0.0, rng.randf_range(1.04, 2.3))
 			cat_timer = rng.randf_range(4.0, 8.0)
 
 	if current_room_id == "ward" and ward_box.visible:
@@ -572,8 +650,10 @@ func _process(delta: float) -> void:
 
 func _sync_ward_progress_bars() -> void:
 	var cards: Array[Node] = ward_box.get_children()
-	for i: int in range(mini(cards.size(), GameState.ward_beds.size())):
-		var b: Dictionary = GameState.ward_beds[i]
+	if selected_slot < 0:
+		return
+	for i: int in range(cards.size()):
+		var b: Dictionary = GameState.ward_beds[selected_slot]
 		if bool(b["occupied"]):
 			var card_vb: Node = cards[i].get_child(0)
 			if card_vb.get_child_count() >= 3 and card_vb.get_child(2) is ProgressBar:
@@ -648,12 +728,52 @@ func _on_viewport_gui_input(event: InputEvent) -> void:
 				_update_camera_transform()
 			last_pointer_x = mm.position.x
 
+func _floor_limit(pt: Vector3) -> Vector3:
+	var low := .48
+	var edge := 3.1
+	match current_room_id:
+		"lab": low = -.7
+		"ultrasound": low = 1.02 if not show_xray else .48
+		"reception": edge = 2.32
+		"ward":
+			edge = 3.8
+			low = -.53
+	return Vector3(clampf(pt.x,-edge,edge),0,clampf(pt.z,low,2.5))
+
 func _raycast_floor_tap(local_pos: Vector2) -> void:
 	var vp_scale_x: float = float(sub_viewport.size.x) / maxf(viewport_container.size.x, 1.0)
 	var vp_scale_y: float = float(sub_viewport.size.y) / maxf(viewport_container.size.y, 1.0)
 	var vp_pt: Vector2 = Vector2(local_pos.x * vp_scale_x, local_pos.y * vp_scale_y)
 	var ray_origin: Vector3 = camera_3d.project_ray_origin(vp_pt)
 	var ray_dir: Vector3 = camera_3d.project_ray_normal(vp_pt)
+	var nearest := INF
+	var action: Variant = null
+	for obj in decor.targets:
+		var bounds: AABB = obj.bounds
+		var point: Variant = bounds.intersects_ray(ray_origin,ray_dir)
+		if point != null and ray_origin.distance_to(point) < nearest:
+			nearest = ray_origin.distance_to(point)
+			action = obj.id
+	if action is String and action == "exit":
+		emit_signal("back_to_map_requested")
+		return
+	if not tour_mode and bool(GameState.rooms[current_room_id]["cleaned"]):
+		if action is int:
+			selected_slot = int(action)
+			refresh_room_ui()
+			return
+		if action is String and action == "treat" and station_btn.visible:
+			_on_station_pressed()
+			return
+		if action is String and action == "desk":
+			_walk_doctor_3d_to(Vector3(0,0,.6))
+			return
+		if action is String and action == "cat":
+			cat_target_3d = Vector3(2.32,0,1.06)
+			return
+		if current_room_id == "ward":
+			selected_slot = -1
+			ward_box.visible = false
 	if absf(ray_dir.y) > 0.001:
 		var t: float = -ray_origin.y / ray_dir.y
 		if t > 0.0:
