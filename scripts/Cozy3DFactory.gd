@@ -595,11 +595,27 @@ func build_detailed_doctor(parent: Node3D, is_female: bool, is_scrubs: bool) -> 
 		top_col = Color("#a86330")
 		bot_col = Color("#3a4f31")
 
+	top_col = GameState.fabric(0,top_col)
+	bot_col = GameState.fabric(1,bot_col)
+	var custom=GameState.custom_look()
+	var worn=[]
+	var skirt=true
+	for e in GameState.layers:
+		worn.append(e[0])
+		if GameState.Closet.DATA.items[e[0]][0] in [1,2]:skirt=e[0] in ["pleat","tier","green","rose","denim","lace","stripe"]
+	if custom:
+		if worn.has("belt") or worn.has("m_belt"):add_torus(root,0.23,0.26,Vector3(0,0.60,0),Color("#673a20"))
+		for id in ["moth","dog","canvas","doc","m_tan","m_bag","m_pack"]:
+			if worn.has(id):
+				var side_x=0.34 if id in ["dog","canvas","m_bag","m_pack"] else -0.34
+				add_box(root,Vector3(0.24,0.19,0.11),Vector3(side_x,0.53,0.18),Color("#923528") if id in ["doc","dog"] else Color("#63371e"))
+				add_sphere(root,0.025,Vector3(side_x,0.55,0.24),Color("#d7a147"),Vector3.ONE,0.002)
 	var leg_l_piv: Node3D = Node3D.new()
 	leg_l_piv.position = Vector3(-0.12, 0.44, 0.0)
 	root.add_child(leg_l_piv)
 	add_capsule(leg_l_piv, 0.086, 0.42, Vector3(0.0, -0.20, 0.0), bot_col, Vector3.ZERO, 0.009)
 	var shoe_col: Color = Color("#e8dec8") if (is_female and is_scrubs) else Color("#332218")
+	if GameState.custom_look():shoe_col=GameState.Closet.color(GameState.layers,3,shoe_col)
 	add_capsule(leg_l_piv, 0.096, 0.26, Vector3(0.0, -0.39, 0.05), shoe_col, Vector3(90.0, 0.0, 0.0), 0.009)
 
 	var leg_r_piv: Node3D = Node3D.new()
@@ -608,9 +624,9 @@ func build_detailed_doctor(parent: Node3D, is_female: bool, is_scrubs: bool) -> 
 	add_capsule(leg_r_piv, 0.086, 0.42, Vector3(0.0, -0.20, 0.0), bot_col, Vector3.ZERO, 0.009)
 	add_capsule(leg_r_piv, 0.096, 0.26, Vector3(0.0, -0.39, 0.05), shoe_col, Vector3(90.0, 0.0, 0.0), 0.009)
 
-	if is_female and not is_scrubs:
-		add_cyl(root, 0.20, 0.35, 0.22, Vector3(0.0, 0.56, 0.0), Color("#9e2e32"), Vector3.ZERO, 0.010)
-		add_cyl(root, 0.24, 0.39, 0.20, Vector3(0.0, 0.42, 0.0), Color("#7d2125"), Vector3.ZERO, 0.010)
+	if is_female and not is_scrubs and (not custom or skirt):
+		add_cyl(root, 0.20, 0.35, 0.22, Vector3(0.0, 0.56, 0.0), GameState.fabric(1,Color("#9e2e32")), Vector3.ZERO, 0.010)
+		add_cyl(root, 0.24, 0.39, 0.20, Vector3(0.0, 0.42, 0.0), GameState.fabric(1,Color("#7d2125")), Vector3.ZERO, 0.010)
 	else:
 		add_torus(root, 0.19, 0.24, Vector3(0.0, 0.52, 0.0), Color("#942a25"))
 
@@ -671,17 +687,21 @@ func build_detailed_doctor(parent: Node3D, is_female: bool, is_scrubs: bool) -> 
 			add_sphere(head, 0.13, Vector3(side * 0.26, -0.36, -0.08), hair_c, Vector3.ONE, 0.009)
 		add_capsule(head, 0.22, 0.56, Vector3(0.0, -0.18, -0.16), hair_c, Vector3(10.0, 0.0, 0.0), 0.010)
 
-		add_torus(head, 0.058, 0.075, Vector3(-0.10, 0.02, 0.265), Color("#d99421"), Vector3(90.0, 0.0, 0.0), 0.4)
-		add_torus(head, 0.058, 0.075, Vector3(0.10, 0.02, 0.265), Color("#d99421"), Vector3(90.0, 0.0, 0.0), 0.4)
-		add_cyl(head, 0.010, 0.010, 0.06, Vector3(0.0, 0.025, 0.27), Color("#d99421"), Vector3(0.0, 0.0, 90.0), 0.003)
+		if not custom or worn.has("olive") or worn.has("round") or worn.has("gold") or worn.has("sun"):
+			add_torus(head, 0.058, 0.075, Vector3(-0.10, 0.02, 0.265), Color("#d99421"), Vector3(90.0, 0.0, 0.0), 0.4)
+			add_torus(head, 0.058, 0.075, Vector3(0.10, 0.02, 0.265), Color("#d99421"), Vector3(90.0, 0.0, 0.0), 0.4)
+			add_cyl(head, 0.010, 0.010, 0.06, Vector3(0.0, 0.025, 0.27), Color("#d99421"), Vector3(0.0, 0.0, 90.0), 0.003)
 
-		if not is_scrubs:
+		if not is_scrubs and (not custom or worn.has("hat") or worn.has("cap")):
 			add_sphere(head, 0.27, Vector3(-0.02, 0.23, -0.02), Color("#94222a"), Vector3(1.12, 0.45, 1.12), 0.011)
 			add_capsule(head, 0.022, 0.09, Vector3(-0.03, 0.34, -0.02), Color("#94222a"), Vector3(0.0, 0.0, 20.0), 0.006)
-		else:
+		elif is_scrubs:
 			add_capsule(head, 0.065, 0.22, Vector3(-0.24, 0.14, -0.12), Color("#9c242c"), Vector3(0.0, 30.0, 55.0), 0.008)
 			add_capsule(head, 0.065, 0.22, Vector3(-0.30, 0.06, -0.12), Color("#9c242c"), Vector3(0.0, 30.0, -35.0), 0.008)
 	else:
+		if custom and worn.any(func(id):return id in GameState.Closet.DATA.glasses):
+			for x in [-.1,.1]:add_torus(head,.072,.085,Vector3(x,.022,.267),Color("#67351c"),Vector3(90,0,0),.3)
+			add_cyl(head,.01,.01,.06,Vector3(0,.03,.27),Color("#67351c"),Vector3(0,0,90),.003)
 		var dark_hair: Color = Color("#291c15")
 		add_sphere(head, 0.29, Vector3(0.0, 0.08, -0.04), dark_hair, Vector3(1.04, 0.94, 1.02), 0.011)
 		var curls: Array[Vector3] = [
@@ -709,8 +729,8 @@ func build_detailed_cat(parent: Node3D) -> Dictionary:
 	add_blob_shadow(root, 0.32, 0.40)
 
 	# Sarıya patlamayan sıcak tarçın-karamel tekir kürkü!
-	var fur: Color = Color("#c97b38")
-	var stripe: Color = Color("#703c18")
+	var fur: Color = Color("#bd8754")
+	var stripe: Color = Color("#563424")
 	var cream: Color = Color("#edd5b4")
 
 	add_capsule(root, 0.175, 0.56, Vector3(0.0, 0.23, 0.0), fur, Vector3(90.0, 0.0, 0.0), 0.010)
@@ -747,10 +767,19 @@ func build_detailed_cat(parent: Node3D) -> Dictionary:
 		add_cyl(head, 0.004, 0.004, 0.16, Vector3(side * 0.16, -0.03, 0.14), Color("#362013"), Vector3(0.0, 0.0, 82.0 * side), 0.0)
 		add_cyl(head, 0.004, 0.004, 0.15, Vector3(side * 0.16, -0.06, 0.14), Color("#362013"), Vector3(0.0, 0.0, 98.0 * side), 0.0)
 
-	add_torus(root, 0.115, 0.148, Vector3(0.0, 0.31, 0.21), Color("#46692f"), Vector3(22.0, 0.0, 0.0))
-	add_sphere(root, 0.054, Vector3(0.0, 0.24, 0.34), Color("#c9281e"), Vector3(1.05, 0.95, 1.0), 0.006)
-	add_sphere(root, 0.024, Vector3(0.02, 0.29, 0.34), Color("#528230"), Vector3(1.4, 0.6, 0.8), 0.003)
-
+	for x in [-.056,0.0,.056]:
+		add_capsule(head,.015,.096,Vector3(x,.117,.144),stripe,Vector3(-39,0,x*210),.002)
+	var style=GameState.cat_style
+	if style>0:
+		var fabric=Color(["ffffff","ae3026","66713b","273654","9c3931","e4a330","70743a"][style])
+		if style>=5:
+			add_capsule(root,.193,.61,Vector3(0,.25,-.025),fabric,Vector3(90,0,0),.008)
+			add_torus(root,.166,.213,Vector3(0,.32,.125),fabric,Vector3(43,0,0))
+		add_torus(root,.124,.165,Vector3(0,.305,.218),fabric,Vector3(26,0,0))
+		add_sphere(root,.042,Vector3(0,.242,.356),fabric if style==1 else Color("#efba54"),Vector3.ONE,.006)
+		if style==1:add_sphere(root,.022,Vector3(.019,.282,.357),Color("#528230"),Vector3(1.3,.6,.8),.003)
+		if style==4:
+			for x in [-.055,.055]:add_sphere(root,.044,Vector3(x,.25,.353),fabric,Vector3(1.25,1,.45),.003)
 	var tail_piv: Node3D = Node3D.new()
 	tail_piv.position = Vector3(0.0, 0.27, -0.24)
 	root.add_child(tail_piv)

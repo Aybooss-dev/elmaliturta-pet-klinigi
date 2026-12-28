@@ -2,15 +2,36 @@ extends Control
 
 const UIIconsScript = preload("res://scripts/UIIcons.gd")
 
+var at_home=false
+var cat_style=1
+var stacks={"male":[],"female":[]}
+var pet_button:Button
+signal finished
 var selected_gender: String = "female"
 var selected_outfit: String = "casual"
 
 var bg_rect: TextureRect
 var female_frame: Panel
 var male_frame: Panel
-var left_apple_cover: ColorRect
 var right_apple_badge: Panel
-var outfit_btn: Button
+var editing := false
+var palette := {"female":[0,0,0,0], "male":[0,0,0,0]}
+var mat := ShaderMaterial.new()
+var card: Control
+var first_step: Array[Control] = []
+var choose_button: Button
+var enter_button: Button
+var dress_controls: Control
+var selected_style: StyleBoxFlat
+var wardrobe_title: Label
+var piece_labels: Array[Label] = []
+var types: Array[Button] = []
+var swatches: Array[Button] = []
+var name_changed := false
+const SERIF = preload("res://assets/fonts/NotoSerif-Bold.ttf")
+const INK = Color("#582f20")
+const RED = Color("#913329")
+const GREEN = Color("#626337")
 var name_input: LineEdit
 var continue_btn: Button
 var code_popup: PanelContainer
@@ -25,6 +46,33 @@ func _ready() -> void:
 	tex_scrubs = GameState.load_art_texture("res://assets/images/char_select_scrubs.jpg")
 	_build_ui()
 	_select_gender("female")
+	if at_home:
+		_select_gender(GameState.selected_gender)
+		selected_outfit=GameState.selected_outfit
+		cat_style=GameState.cat_style
+		stack=GameState.layers.duplicate(true)
+		palette[selected_gender]=GameState.clothing.duplicate()
+		name_input.text=GameState.doctor_name
+		name_changed=true
+		category=6 if stack.size() else -1
+		editing=true
+		dress_controls.get_node("change").text="Vazgeç"
+		_action(card,"Kaydet ve eve dön",.331,.902,.67,.992,_on_start_pressed,RED)
+		_action(card,"Vazgeç",.705,.916,.87,.978,_back)
+	elif OS.has_feature("web"):
+		var raw=JavaScriptBridge.eval("sessionStorage.getItem('elmaLook')")
+		if raw is String:
+			var data=JSON.parse_string(raw)
+			if data is Dictionary:
+				_select_gender("male" if data.get("gender")=="male" else "female")
+				cat_style=clampi(int(data.get("cat",1)),0,6)
+				stack=Closet.clean(data.get("layers",[]),selected_gender)
+				if data.has("layers"):
+					name_input.text=str(data.get("name","Dr. Elif")).left(36)
+					name_changed=true
+					category=6
+					editing=true
+				JavaScriptBridge.eval("sessionStorage.removeItem('elmaLook')")
 	_apply_outfit()
 
 func _build_ui() -> void:
@@ -43,22 +91,15 @@ func _build_ui() -> void:
 
 	var art_root := Control.new()
 	aspect_box.add_child(art_root)
+	card=art_root
 
 	bg_rect = TextureRect.new()
 	bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg_rect.stretch_mode = TextureRect.STRETCH_SCALE
 	art_root.add_child(bg_rect)
-
-	# Erkek seçildiğinde sol karttaki orijinal elma tikini nazikçe örten kağıt dokusu yaması
-	left_apple_cover = ColorRect.new()
-	left_apple_cover.color = Color("#efe2ca")
-	left_apple_cover.anchor_left = 0.396
-	left_apple_cover.anchor_top = 0.220
-	left_apple_cover.anchor_right = 0.456
-	left_apple_cover.anchor_bottom = 0.312
-	left_apple_cover.visible = false
-	art_root.add_child(left_apple_cover)
+	mat.shader=preload("res://scripts/Wardrobe.gdshader")
+	bg_rect.material=mat
 
 	# Erkek seçildiğinde sağ kartın sağ üstünde beliren kırmızı elma onay rozeti (WebGL uyumlu ikonlu!)
 	right_apple_badge = Panel.new()
@@ -129,17 +170,8 @@ func _build_ui() -> void:
 	male_btn.pressed.connect(func(): _select_gender("male"))
 	art_root.add_child(male_btn)
 
-	# Üst sol boşluk: Kıyafet değiştirme butonu
-	outfit_btn = _create_cozy_button("Kıyafet: Günlük", Color("#6b7f46"), Color("#4b5b2f"), "cross")
-	outfit_btn.anchor_left = 0.015
-	outfit_btn.anchor_top = 0.022
-	outfit_btn.anchor_right = 0.205
-	outfit_btn.anchor_bottom = 0.078
-	outfit_btn.pressed.connect(_toggle_outfit)
-	add_child(outfit_btn)
-
 	# Başka bilgisayardan (Mac / PC) kayıt kodu yükleme butonu
-	var sync_btn: Button = _create_cozy_button("Kod Yükle", Color("#4a6b82"), Color("#2b4152"), "sync")
+	var sync_btn: Button = _create_cozy_button("Kod Yükle", GREEN, INK, "sync")
 	sync_btn.anchor_left = 0.015
 	sync_btn.anchor_top = 0.088
 	sync_btn.anchor_right = 0.185
@@ -149,6 +181,15 @@ func _build_ui() -> void:
 		code_popup.visible = not code_popup.visible
 	)
 	add_child(sync_btn)
+	first_step.append_array([sync_btn,female_btn,male_btn])
+	var tour := _create_cozy_button("Odaları gez", Color("#963931"),Color("#61291d"),"door")
+	tour.anchor_left = .015
+	tour.anchor_right = .185
+	tour.anchor_top = .152
+	tour.anchor_bottom = .206
+	tour.pressed.connect(_show_tour)
+	add_child(tour)
+	first_step.append(tour)
 
 	# Hekim isim kutusu (Alt sol boşlukta, 'Kliniğe başla' butonunun solunda)
 	var name_panel := PanelContainer.new()
@@ -164,11 +205,17 @@ func _build_ui() -> void:
 	np_style.content_margin_left = 10
 	np_style.content_margin_right = 10
 	name_panel.add_theme_stylebox_override("panel", np_style)
-	add_child(name_panel)
+	art_root.add_child(name_panel)
 
 	name_input = LineEdit.new()
 	name_input.text = "Dr. Elif"
-	name_input.placeholder_text = "Hekim Adı..."
+	name_input.max_length = 36
+	name_input.text_changed.connect(func(_value): name_changed=true)
+	name_input.add_theme_font_override("font", SERIF)
+	name_input.add_theme_color_override("caret_color", RED)
+	name_input.placeholder_text = "Hekimin adı"
+	name_input.add_theme_color_override("font_placeholder_color", INK)
+	name_input.select_all_on_focus = true
 	name_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_input.flat = true
 	name_input.add_theme_color_override("font_color", Color("#4a2c1d"))
@@ -184,6 +231,7 @@ func _build_ui() -> void:
 		continue_btn.anchor_bottom = 0.976
 		continue_btn.pressed.connect(_continue_saved_game)
 		add_child(continue_btn)
+		first_step.append(continue_btn)
 
 	# Alt orta: Görseldeki "Kliniğe başla" butonunun tam üzerini kaplayan tıklama alanı (art_root içinde!)
 	var start_btn := Button.new()
@@ -196,6 +244,13 @@ func _build_ui() -> void:
 	start_btn.tooltip_text = "Yeni kliniğine doğru yola çık!"
 	start_btn.pressed.connect(_on_start_pressed)
 	art_root.add_child(start_btn)
+	enter_button = start_btn
+	_make_wardrobe()
+	_make_layers()
+	choose_button = _action(art_root,"Kıyafet seç",.333,.901,.667,.995,_open_wardrobe,RED)
+	first_step.append(choose_button)
+	_sizes()
+
 
 	# Kayıt kodu yapıştırma penceresi
 	code_popup = PanelContainer.new()
@@ -262,6 +317,7 @@ func _create_cozy_button(label_text: String, bg_col: Color, border_col: Color, i
 		btn.icon = UIIconsScript.get_icon(icon_name, 20)
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.add_theme_font_size_override("font_size", 17)
+	btn.add_theme_font_override("font",SERIF)
 	btn.add_theme_color_override("font_color", Color("#fff9ee"))
 
 	var normal := StyleBoxFlat.new()
@@ -282,42 +338,399 @@ func _create_cozy_button(label_text: String, bg_col: Color, border_col: Color, i
 
 func _select_gender(gender: String) -> void:
 	SoundManager.play_click()
+	stacks[selected_gender]=stack
+	stack=stacks[gender]
+	history.clear()
+	category=6 if stack.size() else -1
+	picked=""
+	page=0
 	selected_gender = gender
 	var is_female: bool = (gender == "female")
 	female_frame.visible = is_female
 	male_frame.visible = not is_female
-	left_apple_cover.visible = not is_female
 	right_apple_badge.visible = not is_female
-
-	if is_female and (name_input.text == "" or name_input.text == "Dr. Mert"):
-		name_input.text = "Dr. Elif"
-	elif not is_female and (name_input.text == "" or name_input.text == "Dr. Elif"):
-		name_input.text = "Dr. Mert"
-
-func _toggle_outfit() -> void:
-	SoundManager.play_click()
-	if selected_outfit == "casual":
-		selected_outfit = "scrubs"
-		outfit_btn.text = "Kıyafet: Önlük"
-	else:
-		selected_outfit = "casual"
-		outfit_btn.text = "Kıyafet: Günlük"
+	if not name_changed:
+		name_input.text = "Dr. Elif" if is_female else "Dr. Mert"
 	_apply_outfit()
 
+func _place(parent: Control, node: Control, x: float,y: float,r: float,b: float) -> void:
+	parent.add_child(node)
+	node.anchor_left=x
+	node.anchor_top=y
+	node.anchor_right=r
+	node.anchor_bottom=b
+
+func _action(parent: Control, caption: String, x: float,y: float,r: float,b: float,fn: Callable, tone: Color=GREEN) -> Button:
+	var btn := _create_cozy_button(caption,tone,INK)
+	btn.pressed.connect(fn)
+	_place(parent,btn,x,y,r,b)
+	return btn
+
+func _caption(parent: Control,caption: String, y: float, height: float) -> Label:
+	var label:=Label.new()
+	label.text=caption
+	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font",SERIF)
+	label.add_theme_color_override("font_color",INK)
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_place(parent,label,.025,y,.975,y+height)
+	return label
+
+func _make_wardrobe() -> void:
+	selected_style=_create_selected_style()
+	dress_controls=Control.new()
+	_place(card,dress_controls,.54,.265,.82,.846)
+	wardrobe_title=_caption(dress_controls,"Gardırop",.0,.105)
+	wardrobe_title.add_theme_color_override("font_color",RED)
+	for i in range(2):
+		var x:=.025+i*.49
+		types.append(_action(dress_controls,["Günlük","Önlük"][i],x,.134,x+.46,.243,_choose_type.bind(i)))
+	for piece in range(2):
+		var y:=.282+piece*.236
+		piece_labels.append(_caption(dress_controls,"",y,.082))
+		for j in range(5):
+			var x:=.053+j*.184
+			var button:=_action(dress_controls,"",x,y+.094,x+.151,y+.193,_pick.bind(piece,j), Color("#f6e3c4") if j==0 else Color(GameState.FABRICS[j]))
+			button.tooltip_text=GameState.FABRIC_NAMES[j]
+			button.accessibility_name=GameState.FABRIC_NAMES[j]
+			swatches.append(button)
+	_action(dress_controls,"Ana kombin",.09,.762,.91,.85,_restore,RED)
+	_action(dress_controls,"Hekimi değiştir",.09,.883,.91,.971,_back)
+	var preview:=_action(card,"Odaları gez",.704,.918,.86,.977,_show_tour)
+	preview.name="Tour"
+	card.resized.connect(_sizes)
+	_sizes()
+
+func _sizes() -> void:
+	var scale_factor:=clampf(card.size.x/1448.,.51,1.3)
+	for child in dress_controls.get_children():
+		child.add_theme_font_size_override("font_size",roundi((42 if child==wardrobe_title else 25)*scale_factor))
+	if choose_button != null:
+		choose_button.add_theme_font_size_override("font_size",roundi(40*scale_factor))
+
+func _open_wardrobe() -> void:
+	editing=true
+	name_input.release_focus()
+	_apply_outfit()
+
+func _back() -> void:
+	if at_home:
+		finished.emit()
+		queue_free()
+		return
+	editing=false
+	_apply_outfit()
+
+func _choose_type(index:int) -> void:
+	selected_outfit="casual" if index==0 else "scrubs"
+	_apply_outfit()
+
+func _pick(piece:int,value:int) -> void:
+	palette[selected_gender][piece+(2 if selected_outfit=="scrubs" else 0)]=value
+	_apply_outfit()
+
+func _restore() -> void:
+	picked=""
+	history.clear()
+	if selected_outfit=="casual":
+		stack.clear()
+		category=-1
+	_pick(0,0)
+	_pick(1,0)
+
 func _apply_outfit() -> void:
-	if selected_outfit == "casual":
-		bg_rect.texture = tex_casual
-	else:
-		bg_rect.texture = tex_scrubs
+	var female:=selected_gender=="female"
+	var work:=selected_outfit=="scrubs"
+	bg_rect.texture=tex_scrubs if work and editing else tex_casual
+	for n in first_step: n.visible=not editing
+	enter_button.visible=editing
+	dress_controls.visible=editing
+	card.get_node("Tour").visible=editing and not at_home
+	dress_controls.anchor_left=.54 if female else .17
+	dress_controls.anchor_right=.82 if female else .45
+	female_frame.visible=not editing and female
+	male_frame.visible=not editing and not female
+	right_apple_badge.visible=not female
+	mat.set_shader_parameter("female",female)
+	mat.set_shader_parameter("work",work)
+	mat.set_shader_parameter("dressing",editing)
+	for i in range(2):
+		var active:=i==int(work)
+		types[i].disabled=active
+		types[i].add_theme_stylebox_override("disabled",selected_style)
+		types[i].add_theme_color_override("font_disabled_color",Color("#fff3d7"))
+		var dye:=int(palette[selected_gender][i+(2 if work else 0)])
+		var garment: String = ("Üst" if work or female else "Ceket") if i==0 else ("Etek" if female and not work else "Pantolon")
+		piece_labels[i].text=garment+"  ·  "+GameState.FABRIC_NAMES[dye]
+		mat.set_shader_parameter("dye_top" if i==0 else "dye_bottom",dye!=0)
+		mat.set_shader_parameter("upper" if i==0 else "lower",Color.WHITE if dye==0 else Color(GameState.FABRICS[dye]))
+		for j in range(5):
+			var btn:=swatches[5*i+j]
+			btn.text=("✓" if dye==j else ("A" if j==0 else ""))
+			btn.add_theme_color_override("font_color",INK if j==0 else Color.WHITE)
+			btn.accessibility_name=garment+" "+GameState.FABRIC_NAMES[j]
+
+	_refresh_layers()
+
+func _create_selected_style() -> StyleBoxFlat:
+	var style:=StyleBoxFlat.new()
+	style.bg_color=RED
+	style.border_color=INK
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(14)
+	return style
 
 func _on_start_pressed() -> void:
+	if name_input.text.strip_edges().is_empty():
+		name_input.grab_focus()
+		return
 	SoundManager.play_unlock()
-	GameState.start_new_game(selected_gender, selected_outfit)
-	var typed_name: String = name_input.text.strip_edges()
-	if typed_name != "":
-		GameState.doctor_name = typed_name
-		GameState.save_game()
+	if at_home:
+		GameState.update_wardrobe(name_input.text,selected_outfit,palette[selected_gender],stack,cat_style)
+		_back()
+		return
+	GameState.start_new_game(selected_gender,selected_outfit,palette[selected_gender],name_input.text,stack,cat_style)
 	get_tree().change_scene_to_file("res://scenes/StoryIntro.tscn")
 
 func _continue_saved_game() -> void:
 	get_tree().change_scene_to_file("res://scenes/ClinicMain.tscn")
+
+func _show_tour() -> void:
+	var view := preload("res://scripts/RoomInteriorView.gd").new()
+	view.tour_mode = true
+	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(view)
+	view.back_to_map_requested.connect(view.queue_free)
+	var gender := GameState.selected_gender
+	var outfit := GameState.selected_outfit
+	var clothing:=GameState.clothing
+	var old_layers=GameState.layers
+	var old_cat=GameState.cat_style
+	GameState.choose_cat(cat_style)
+	GameState.clothing=palette[selected_gender].duplicate()
+	GameState.selected_gender = selected_gender
+	GameState.set_layers(stack)
+	view.call("_rebuild_3d_cat")
+	GameState.selected_outfit = selected_outfit
+	view.tree_exiting.connect(func():
+		GameState.selected_gender = gender
+		GameState.selected_outfit = outfit
+		GameState.clothing = clothing
+		GameState.set_layers(old_layers)
+		GameState.choose_cat(old_cat)
+	)
+	view.next_room()
+
+const Closet=preload("res://scripts/Dolap.gd")
+const Catalog=preload("res://scripts/Parcalar.gd")
+var stack:Array=[]
+var category=-1
+var page=0
+var picked=""
+var portrait:TextureRect
+var extras:Control
+var browse:Button
+var history:Array=[]
+var cached_stack:String=""
+
+func _make_layers():
+	pet_button=_action(card,"Turta",.013,.82,.126,.89,_pet_dialog,RED)
+	portrait=TextureRect.new()
+	portrait.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	portrait.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_place(card,portrait,262./1448,234./1086,594./1448,898./1086)
+	extras=Control.new()
+	_place(dress_controls,extras,-.035,.025,1.035,.986)
+	browse=_action(dress_controls,"Parçaları dene",.05,.012,.95,.116,_switch.bind(0),RED)
+	card.resized.connect(_refresh_layers)
+	for n in dress_controls.get_children():
+		if n is Button and n.text in ["Ana kombin","Hekimi değiştir"]:n.name="reset" if n.text=="Ana kombin" else "change"
+
+func _switch(index):
+	category=index
+	page=0
+	_refresh_layers()
+
+func _mini(caption,x,y,w,h,action,tone=GREEN):
+	var b=_action(extras,caption,x,y,x+w,y+h,action,tone)
+	for key in ["normal","hover","pressed"]:
+		var sty=b.get_theme_stylebox(key)
+		sty.content_margin_left=1
+		sty.content_margin_right=1
+		sty.set_border_width_all(1)
+	b.add_theme_font_size_override("font_size",maxi(10,roundi(21*card.size.x/1448.)))
+	b.clip_text=true
+	return b
+
+func _step(delta):
+	page+=delta
+	_refresh_layers()
+
+func _remember():
+	history.push_back(stack.duplicate(true))
+	if history.size()>48:history.pop_front()
+
+func _undo():
+	if history.size():stack=history.pop_back()
+	picked=""
+	_refresh_layers()
+
+func _toggle(id):
+	if id in Catalog.locks:return
+	_remember()
+	for e in stack:
+		if e[0]==id:
+			stack.erase(e)
+			picked=""
+			_refresh_layers()
+			return
+	if id in Catalog.glasses:
+		stack=stack.filter(func(e):return not e[0] in Catalog.glasses)
+	stack.append([id,0])
+	picked=id
+	_refresh_layers()
+
+func _preset(id):
+	_remember()
+	stack=[]
+	for item in _sets()[id]:stack.append([item,0])
+	picked=""
+	_refresh_layers()
+
+func _focus_piece(id):
+	picked=id
+	_refresh_layers()
+
+func _move_piece(offset):
+	for i in stack.size():
+		if stack[i][0]==picked and i+offset>=0 and i+offset<stack.size():
+			_remember()
+			stack.insert(i+offset,stack.pop_at(i))
+			break
+	_refresh_layers()
+
+func _tone(index):
+	for e in stack:
+		if e[0]==picked:
+			_remember()
+			e[1]=index
+	_refresh_layers()
+
+func _refresh_layers():
+	if not is_instance_valid(extras):return
+	pet_button.visible=editing
+	var man=selected_gender=="male"
+	portrait.anchor_left=(810. if man else 262.)/1448.
+	portrait.anchor_right=(1142. if man else 594.)/1448.
+	var daily=editing and selected_outfit=="casual"
+	var active=daily and category>=0
+	browse.visible=daily and not active
+	wardrobe_title.visible=not daily
+	for n in dress_controls.get_children():
+		if n!=extras and n!=browse and n!=wardrobe_title:n.visible=not active
+	extras.visible=active
+	portrait.visible=daily and stack.size()>0
+	mat.set_shader_parameter("custom_doll",portrait.visible)
+	if portrait.visible and cached_stack!=str(stack):
+		cached_stack=str(stack)
+		portrait.texture=Closet.render(stack,selected_gender)
+	if not active:return
+	for n in extras.get_children():
+		extras.remove_child(n)
+		n.queue_free()
+	for i in 6:
+		if i==2 and man:
+			_mini("Turta",.672,0,.324,.082,_pet_dialog,RED)
+			continue
+		_mini(["Üst","Alt","Elbise","Ayakkabı","Aksesuar","Kombin"][i],(i%3)*.336,floori(i/3.)*.091,.324,.082,_switch.bind(i),RED if category==i else GREEN)
+	var ids=[]
+	if category==6:
+		for e in stack:ids.push_front(e[0])
+	elif category==5:ids=_sets().keys()
+	else:
+		for id in Catalog.items:
+			if id.begins_with("m_")==man and Catalog.items[id][0]==category:ids.append(id)
+	var pages=maxi(1,ceili(ids.size()/6.))
+	page=clampi(page,0,pages-1)
+	for i in mini(6,ids.size()-6*page):
+		var id=ids[page*6+i]
+		var item=_sets()[id][0] if category==5 else id
+		var y=.192+floori(i/3.)*.193
+		var x=i%3*.336
+		var selected=stack.any(func(e):return e[0]==id)
+		var title=id if category==5 else Catalog.items[id][1]
+		var action=_preset if category==5 else (_focus_piece if category==6 else _toggle)
+		var btn=_mini("",x,y,.324,.181,action.bind(id),RED if picked==id else (GREEN if selected else Color("#fff3db")))
+		if item in Catalog.locks:
+			btn.disabled=true
+			title="Kilitli"
+			btn.tooltip_text="Yakında"
+			btn.add_theme_stylebox_override("disabled",btn.get_theme_stylebox("normal"))
+		var icon=TextureRect.new()
+		icon.texture=load("res://assets/dolap/"+("face_" if item in Catalog.glasses else "")+item+".png")
+		icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		_place(btn,icon,.06,.045,.94,.71)
+		var label=_caption(btn,title,.71,.265)
+		label.add_theme_font_size_override("font_size",maxi(9,roundi(17*card.size.x/1448.)))
+		if selected:label.add_theme_color_override("font_color",Color.WHITE)
+		btn.accessibility_name=title
+	_mini("‹",0,.58,.15,.08,_step.bind(-1))
+	_mini("Katlar "+str(stack.size())+"   ·   "+str(page+1)+"/"+str(pages),.166,.58,.662,.08,_switch.bind(6),RED if category==6 else GREEN)
+	_mini("›",.844,.58,.15,.08,_step.bind(1))
+	if picked!="":
+		for i in Closet.DYES.size():
+			_mini("A" if i==0 else "",i*.125,.678,.113,.073,_tone.bind(i),Color(Closet.DYES[i]) if i else INK)
+		_mini("Alta",0,.767,.32,.089,_move_piece.bind(-1))
+		_mini("Üste",.336,.767,.32,.089,_move_piece.bind(1))
+		_mini("Çıkar",.672,.767,.32,.089,_toggle.bind(picked),RED)
+	else:
+		var note=_caption(extras,"Son seçtiğin en üstte." if category!=6 else "Üstten alta · Düzenlemek için seç",.69,.14)
+		note.add_theme_font_size_override("font_size",maxi(10,roundi(20*card.size.x/1448.)))
+	_mini("Geri al",0,.88,.32,.105,_undo)
+	_mini("Ana kıyafet",.336,.88,.32,.105,_restore,RED)
+	_mini("Önlük",.672,.88,.32,.105,_choose_type.bind(1))
+
+func _sets():
+	return Catalog.sets if selected_gender=="female" else Catalog.maleSets
+
+func _pet_dialog():
+	var cover=ColorRect.new()
+	cover.color=Color(0.14,0.08,0.03,.74)
+	_place(card,cover,0,0,1,1)
+	var box=Panel.new()
+	var paper=StyleBoxFlat.new()
+	paper.bg_color=Color("#f7e8c9")
+	paper.border_color=INK
+	paper.set_corner_radius_all(22)
+	paper.set_border_width_all(3)
+	box.add_theme_stylebox_override("panel",paper)
+	_place(cover,box,.16,.05,.84,.95)
+	var title=_caption(box,"Turta  ·  "+Catalog.cats[cat_style],.01,.09)
+	title.add_theme_font_size_override("font_size",roundi(card.size.x*.025))
+	for i in 9:
+		var x=.035+(i%3)*.315
+		var y=.11+floori(i/3.)*.25
+		var b=_action(box,"",x,y,x+.30,y+.235,_wear_cat.bind(i,cover),RED if i==cat_style else GREEN)
+		var cat=TextureRect.new()
+		cat.texture=load("res://assets/dolap/turta%d.png"%i)
+		cat.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		cat.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		cat.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		_place(b,cat,.02,.03,.98,.76)
+		var lbl=_caption(b,Catalog.cats[i] if i<7 else "Kilitli · Yakında",.76,.22)
+		lbl.add_theme_color_override("font_color",Color("#fff6db"))
+		lbl.add_theme_font_size_override("font_size",maxi(10,roundi(card.size.x*.016)))
+		if i>=7:
+			b.disabled=true
+			b.add_theme_stylebox_override("disabled",b.get_theme_stylebox("normal"))
+			b.modulate=Color(.78,.74,.7)
+	_action(box,"Gardıroba dön",.24,.877,.76,.97,cover.queue_free,RED)
+
+func _wear_cat(i,cover):
+	if i>=7:return
+	cat_style=i
+	cover.queue_free()
+	_pet_dialog()

@@ -3,15 +3,10 @@ class_name ClinicActorsLayer
 
 signal cat_petted
 
-# İzometrik kroki üzerindeki yürüyüş düğümleri (mobilyaların dışındaki gerçek boş zemin noktaları)
-const WAYPOINTS: Dictionary = {
-	"reception": Vector2(0.45, 0.68),
-	"hallway": Vector2(0.53, 0.56),
-	"exam": Vector2(0.61, 0.73),
-	"upper_door": Vector2(0.58, 0.45),
-	"lab": Vector2(0.38, 0.25),
-	"ultrasound": Vector2(0.66, 0.28),
-	"ward": Vector2(0.81, 0.33)
+const WAYPOINTS={
+	"reception":Vector2(.392,.725),"hallway":Vector2(.54,.725),"exam":Vector2(.77,.72),
+	"upper_door":Vector2(.54,.445),"lab":Vector2(.215,.439),"ultrasound":Vector2(.44,.44),
+	"ward":Vector2(.77,.44),"xray":Vector2(.54,.951)
 }
 
 const UPPER_ROOMS: Array[String] = ["lab", "ultrasound", "ward"]
@@ -21,7 +16,7 @@ var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var anim_time: float = 0.0
 
 # Hekim durumu (Resepsiyon bankosunun sağ önündeki boş taş zeminde başlar)
-var doc_pos_norm: Vector2 = Vector2(0.45, 0.68)
+var doc_pos_norm: Vector2 = Vector2(.392,.725)
 var doc_current_node: String = "reception"
 var doc_path: Array[Vector2] = []
 var doc_facing: float = -1.0
@@ -30,7 +25,7 @@ var doc_idle_timer: float = 4.0
 var doc_is_walking: bool = false
 
 # Maskot Kedi durumu (Resepsiyondaki bordo halının üzerinde başlar!)
-var cat_pos_norm: Vector2 = Vector2(0.33, 0.74)
+var cat_pos_norm: Vector2 = Vector2(.31,.74)
 var cat_current_node: String = "reception"
 var cat_path: Array[Vector2] = []
 var cat_facing: float = 1.0
@@ -241,6 +236,10 @@ func _draw_doctor(feet_pos: Vector2) -> void:
 
 	var is_female: bool = (GameState.selected_gender == "female")
 	var is_scrubs: bool = (GameState.selected_outfit == "scrubs")
+	if GameState.custom_look():
+		var height=clampf(map_rect.size.y*.176,40.,105.)
+		draw_texture_rect(GameState.look,Rect2(feet_pos-Vector2(height*.25,height+bob),Vector2(height*.5,height)),false)
+		return
 
 	var top_col: Color = Color("#657644") if is_female else Color("#8d332a")
 	var bottom_col: Color = Color("#7d2e2b") if (is_female and not is_scrubs) else top_col.darkened(0.15)
@@ -248,6 +247,8 @@ func _draw_doctor(feet_pos: Vector2) -> void:
 		top_col = Color("#9b6234")
 		bottom_col = Color("#3e4d34")
 
+	top_col = GameState.fabric(0,top_col)
+	bottom_col = GameState.fabric(1,bottom_col)
 	var base: Vector2 = feet_pos - Vector2(0.0, bob)
 
 	# Ayaklar / Bacaklar
@@ -265,7 +266,7 @@ func _draw_doctor(feet_pos: Vector2) -> void:
 			base + Vector2(13.0, -11.0),
 			base + Vector2(-13.0, -11.0)
 		])
-		draw_colored_polygon(skirt, Color("#852d30"))
+		draw_colored_polygon(skirt, GameState.fabric(1,Color("#852d30")))
 	draw_rect(Rect2(base + Vector2(-10.0, -37.0), Vector2(20.0, 18.0)), top_col)
 
 	# Stetoskop halkası
@@ -311,56 +312,9 @@ func _draw_cat(feet_pos: Vector2) -> void:
 
 	var bounce: float = absf(sin(cat_walk_phase)) * 2.5 if cat_is_walking else sin(anim_time * 2.0) * 0.7
 	var base: Vector2 = feet_pos - Vector2(0.0, bounce + cat_jump_offset)
-	var fur: Color = Color("#c8884c")
-	var stripe: Color = Color("#7d4c25")
-
-	# Sallanan Kuyruk
-	var tail_wag: float = sin(anim_time * (7.0 if cat_heart_timer > 0.0 else 3.5)) * 5.0
-	var tail_start: Vector2 = base + Vector2(-10.0 * cat_facing, -8.0)
-	var tail_end: Vector2 = tail_start + Vector2(-9.0 * cat_facing, -10.0 + tail_wag)
-	draw_line(tail_start, tail_end, fur, 4.2)
-
-	# Gövde
-	draw_circle(base + Vector2(-3.0 * cat_facing, -8.5), 8.5, fur)
-	draw_circle(base + Vector2(3.0 * cat_facing, -9.0), 8.0, fur)
-	# Tekir Sırt Çizgileri
-	draw_line(base + Vector2(-3.0, -16.0), base + Vector2(-3.0, -11.0), stripe, 2.0)
-	draw_line(base + Vector2(1.0, -16.0), base + Vector2(1.0, -11.0), stripe, 2.0)
-
-	# Minik Patiler
-	if not cat_is_sleeping:
-		var paw_step: float = sin(cat_walk_phase) * 3.0 if cat_is_walking else 0.0
-		draw_circle(base + Vector2(-6.0 + paw_step, -2.0), 2.8, Color("#f4dfc4"))
-		draw_circle(base + Vector2(5.0 - paw_step, -2.0), 2.8, Color("#f4dfc4"))
-
-	# Kedi Başı ve Kulaklar
-	var head_c: Vector2 = base + Vector2(8.0 * cat_facing, -16.5 if not cat_is_sleeping else -11.5)
-	var ear1: PackedVector2Array = PackedVector2Array([
-		head_c + Vector2(-6.0, -4.0),
-		head_c + Vector2(-8.0, -13.0),
-		head_c + Vector2(-1.0, -7.0)
-	])
-	var ear2: PackedVector2Array = PackedVector2Array([
-		head_c + Vector2(1.0, -7.0),
-		head_c + Vector2(7.0, -13.0),
-		head_c + Vector2(7.0, -4.0)
-	])
-	draw_colored_polygon(ear1, fur)
-	draw_colored_polygon(ear2, fur)
-	draw_circle(head_c, 7.8, fur)
-
-	# Gözler
-	if cat_is_sleeping:
-		draw_line(head_c + Vector2(1.0 * cat_facing, -1.0), head_c + Vector2(4.5 * cat_facing, -1.0), Color("#362214"), 1.6)
-	else:
-		draw_circle(head_c + Vector2(3.2 * cat_facing, -1.5), 1.5, Color("#2a1b10"))
-		draw_circle(head_c + Vector2(-1.5 * cat_facing, -1.5), 1.5, Color("#2a1b10"))
-
-	# Yeşil Tasma ve Kırmızı Elma Madalyonu!
-	var neck: Vector2 = head_c + Vector2(-2.0 * cat_facing, 6.5)
-	draw_line(neck + Vector2(-5.0, 0.0), neck + Vector2(5.0, 0.0), Color("#4c6b36"), 2.6)
-	draw_circle(neck + Vector2(2.0 * cat_facing, 3.2), 3.2, Color("#b83227"))
-
+	var head_c=base-Vector2(0,24)
+	var h=clampf(map_rect.size.y*.085,24.,50.)
+	draw_texture_rect(load("res://assets/dolap/turta%d.png"%GameState.cat_style),Rect2(base-Vector2(h*.39,h),Vector2(h*.78,h)),false)
 	# Üzerine gelince veya sevince efektler (Web/Mobil %100 uyumlu semboller)
 	var font: Font = ThemeDB.fallback_font
 	if font:
