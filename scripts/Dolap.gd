@@ -30,7 +30,10 @@ static func source(id:String)->Image:
 		cache[id]=im
 	return cache[id]
 
-static func paint(canvas:Image,id:String,rect:Array,dye:int):
+static var dyed_cache={}
+static func dyed(id:String,dye:int)->Image:
+	var key=id+":"+str(dye)
+	if dyed_cache.has(key):return dyed_cache[key]
 	var im:Image=source(id).duplicate()
 	if dye:
 		var col=Color(DYES[dye])
@@ -45,6 +48,12 @@ static func paint(canvas:Image,id:String,rect:Array,dye:int):
 				var tinted=col*clampf(pixel.v*1.40,.15,1.30)
 				tinted.a=pixel.a
 				im.set_pixel(x,y,pixel.lerp(tinted,smoothstep(.25,.48,pixel.v)*.88))
+	if dyed_cache.size()>=32:dyed_cache.clear()
+	dyed_cache[key]=im
+	return im
+
+static func paint(canvas:Image,id:String,rect:Array,dye:int):
+	var im:Image=dyed(id,dye).duplicate()
 	im.resize(int(rect[2]),int(rect[3]),Image.INTERPOLATE_BILINEAR)
 	if rect.size()>4:im.flip_x()
 	canvas.blend_rect(im,Rect2i(Vector2i.ZERO,im.get_size()),Vector2i(int(rect[0]),int(rect[1])))

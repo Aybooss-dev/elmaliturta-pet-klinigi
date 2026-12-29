@@ -42,6 +42,10 @@ var dust_root: Node3D
 var ward_pets_root: Node3D
 
 var doc_3d: Node3D
+var doc_skirt:Node3D
+var doc_hair:Array=[]
+var cloth_motion:=Vector2.ZERO
+var cloth_velocity:=Vector2.ZERO
 var doc_leg_l: Node3D
 var doc_leg_r: Node3D
 var doc_arm_l: Node3D
@@ -169,6 +173,10 @@ func _rebuild_3d_doctor() -> void:
 	doc_arm_l = parts["arm_l"]
 	doc_arm_r = parts["arm_r"]
 	doc_broom = parts["broom"]
+	doc_skirt=parts.get("skirt")
+	doc_hair=parts.get("hair",[])
+	cloth_motion=Vector2.ZERO
+	cloth_velocity=Vector2.ZERO
 
 func _rebuild_3d_cat() -> void:
 	if cat_3d != null:
@@ -625,6 +633,18 @@ func _process(delta: float) -> void:
 		doc_arm_r.rotation_degrees.x = swing_deg * 0.75
 		doc_arm_r.rotation_degrees.z = 0.0
 
+	# Damped spring rig: fabric and curls lag behind walking and sweeping.
+	var cloth_target=Vector2(swing_deg*.12, sin(anim_time*2.0)*1.5)
+	if doc_sweep_timer>0.0:cloth_target.x+=4.0
+	var step=minf(delta,.05)
+	cloth_velocity+=(cloth_target-cloth_motion)*38.0*step
+	cloth_velocity*=exp(-7.0*step)
+	cloth_motion+=cloth_velocity*step
+	if is_instance_valid(doc_skirt):
+		doc_skirt.rotation_degrees=Vector3(cloth_motion.x*.65,0,cloth_motion.y)
+	for i in doc_hair.size():
+		if is_instance_valid(doc_hair[i]):
+			doc_hair[i].rotation_degrees=Vector3(-cloth_motion.x,0,cloth_motion.y*(1.0 if i==0 else -1.0))
 	if cat_tail_pivot != null:
 		cat_tail_pivot.rotation_degrees.y = sin(anim_time * 5.2) * 26.0
 	var cdiff: Vector3 = cat_target_3d - cat_pos_3d
