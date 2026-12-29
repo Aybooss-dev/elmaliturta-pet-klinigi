@@ -323,6 +323,9 @@ func _build_overlay_ui() -> void:
 	imaging_btn = _make_btn("Röntgen",Color("#657748"),Color("#3d492e"),14)
 	imaging_btn.pressed.connect(_imaging_toggle)
 	top_hb.add_child(imaging_btn)
+	var portrait_btn=_make_btn("Kombin",Color("#8e3126"),Color("#592b20"),14)
+	portrait_btn.pressed.connect(_show_current_portrait)
+	top_hb.add_child(portrait_btn)
 	if tour_mode:
 		back_btn.text = "Turu bitir"
 		var next_btn := _make_btn("Sonraki oda",Color("#6b7f46"),Color("#45542b"),16)
@@ -383,7 +386,7 @@ func refresh_room_ui() -> void:
 	var is_cleaned: bool = bool(r["cleaned"])
 	var lvl: int = int(r["level"])
 
-	header_lbl.text = "%s (Sv.%d)" % [String(r["name"]), lvl]
+	header_lbl.text = "%s · %s (Sv.%d)" % [("Tekniker" if GameState.selected_gender=="male" else "Hekim"),String(r["name"]), lvl]
 	imaging_btn.visible = false
 	imaging_btn.text = "Ultrason" if show_xray else "Röntgen"
 	if show_xray:
@@ -815,3 +818,25 @@ func _make_btn(txt: String, bg_col: Color, border_col: Color, fsize: int, icon_n
 	btn.add_theme_stylebox_override("pressed", normal)
 	btn.add_theme_stylebox_override("disabled", dis)
 	return btn
+
+
+func _show_current_portrait():
+	var dialog=AcceptDialog.new()
+	dialog.title=GameState.doctor_name
+	dialog.ok_button_text="Kapat"
+	var pic=TextureRect.new()
+	pic.custom_minimum_size=Vector2(270,540)
+	pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if GameState.custom_look():
+		pic.texture=GameState.look
+	else:
+		var atlas=AtlasTexture.new()
+		atlas.atlas=GameState.load_art_texture("res://assets/images/char_select_%s.jpg"%GameState.selected_outfit)
+		atlas.region=Rect2(833 if GameState.selected_gender=="male" else 250,234,370,655)
+		pic.texture=atlas
+	dialog.add_child(pic)
+	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()

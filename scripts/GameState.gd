@@ -106,6 +106,52 @@ func read_clothing(raw: Variant) -> Array:
 	return clean
 
 var doctor_name: String = "Dr. Elif"
+var technician_name: String = "Mert"
+var team_outfits: Dictionary = {}
+var daily_patients: Array = []
+var daily_gold: int = 0
+var daily_rep: int = 0
+var last_report: Dictionary = {}
+signal report_ready(report: Dictionary)
+var waiting_queue: Array = []
+
+func team_member(role: String) -> Dictionary:
+	return team_outfits.get(role, {"name": "Dr. Elif" if role == "female" else "Mert", "outfit":"casual", "tones":[0,0,0,0], "layers":[]})
+
+func save_team(raw: Dictionary, cat: int) -> void:
+	for role in ["female","male"]:
+		var entry: Dictionary = raw.get(role, {})
+		var name_value: String = str(entry.get("name", "Dr. Elif" if role=="female" else "Mert")).strip_edges().left(36)
+		team_outfits[role] = {"name":name_value if not name_value.is_empty() else ("Dr. Elif" if role=="female" else "Mert"),"outfit":"scrubs" if entry.get("outfit")=="scrubs" else "casual","tones":read_clothing(entry.get("tones",[])),"layers":Closet.clean(entry.get("layers",[]),role)}
+	technician_name=team_outfits["male"]["name"]
+	use_role("female")
+	choose_cat(cat)
+	save_game()
+	state_changed.emit()
+
+func use_role(role: String) -> void:
+	selected_gender="male" if role=="male" else "female"
+	var entry=team_member(selected_gender)
+	doctor_name=entry["name"]
+	selected_outfit=entry["outfit"]
+	clothing=entry["tones"].duplicate()
+	set_layers(entry["layers"])
+
+func backup_save() -> void:
+	if FileAccess.file_exists(SAVE_PATH):
+		var source=FileAccess.get_file_as_bytes(SAVE_PATH)
+		var f=FileAccess.open("user://elmaliturta_previous.json",FileAccess.WRITE)
+		if f: f.store_buffer(source)
+
+func complete_day() -> void:
+	last_report={"day":day, "patients":daily_patients.duplicate(), "gold":daily_gold, "rep":daily_rep, "waiting":waiting_queue.size(), "ward":get_occupied_ward_count()}
+	day+=1
+	daily_patients.clear()
+	daily_gold=0
+	daily_rep=0
+	save_game()
+	report_ready.emit(last_report)
+
 const cat_name="Turta"
 var cat_style:int=1
 func choose_cat(value):
@@ -224,6 +270,11 @@ func start_new_game(gender: String, outfit: String, garments: Array = [], chosen
 	day = 1
 	treated_count = 0
 	intro_completed = false
+	daily_patients.clear()
+	daily_gold=0
+	daily_rep=0
+	last_report.clear()
+	waiting_queue.clear()
 	reset_default_state()
 	save_game()
 	emit_signal("state_changed")
@@ -371,7 +422,7 @@ func discharge_ward_bed(bed_idx: int) -> Dictionary:
 	var pet_str: String = String(b["pet"])
 
 	ward_beds[bed_idx] = {"occupied": false, "pet": "", "note": "", "recovery": 0.0, "need": "", "reward": 0, "rep": 0}
-	add_reward(final_gold, final_rep)
+	add_reward(final_gold, final_rep,pet_str)
 	unlock_achievement("five_star_ward")
 	return {"gold": final_gold, "rep": final_rep, "pet": pet_str}
 
@@ -396,12 +447,15 @@ func tick_ward_recovery(delta: float) -> void:
 		save_game()
 		emit_signal("state_changed")
 
-func add_reward(gold: int, rep: int) -> void:
+func add_reward(gold: int, rep: int, patient: String = "Tedavisi tamamlanan hasta") -> void:
 	coins += gold
 	reputation += rep
 	treated_count += 1
-	if treated_count % 4 == 0:
-		day += 1
+	daily_patients.append(patient)
+	daily_gold+=gold
+	daily_rep+=rep
+	if daily_patients.size() >= 4:
+		complete_day()
 	save_game()
 	emit_signal("state_changed")
 
@@ -437,6 +491,12 @@ func save_game() -> void:
 
 func _build_save_dict() -> Dictionary:
 	return {
+		"team_outfits":team_outfits.duplicate(true),
+		"daily_patients":daily_patients.duplicate(),
+		"daily_gold":daily_gold,
+		"daily_rep":daily_rep,
+		"last_report":last_report.duplicate(true),
+		"waiting_queue":waiting_queue.duplicate(true),
 		"selected_gender": selected_gender,
 		"selected_outfit": selected_outfit,
 		"clothing": clothing.duplicate(),
@@ -509,6 +569,21 @@ func _apply_save_dict(dict: Dictionary) -> void:
 	day = int(dict.get("day", 1))
 	treated_count = int(dict.get("treated_count", 0))
 	intro_completed = bool(dict.get("intro_completed", false))
+	team_outfits = dict.get("team_outfits",{}) if dict.get("team_outfits",{}) is Dictionary else {}
+	if team_outfits.is_empty():
+		team_outfits[selected_gender]={"name":doctor_name,"outfit":selected_outfit,"tones":clothing.duplicate(),"layers":layers.duplicate(true)}
+		var other="male" if selected_gender=="female" else "female"
+		team_outfits[other]=team_member(other)
+	for role in ["female","male"]:
+		var e: Dictionary = team_member(role)
+		team_outfits[role]={"name":str(e.get("name","Dr. Elif" if role=="female" else "Mert")).left(36),"outfit":"scrubs" if e.get("outfit")=="scrubs" else "casual","tones":read_clothing(e.get("tones",[])),"layers":Closet.clean(e.get("layers",[]),role)}
+	technician_name=str(team_member("male").get("name","Mert"))
+	use_role("female")
+	daily_patients=Array(dict.get("daily_patients",[]))
+	daily_gold=int(dict.get("daily_gold",0))
+	daily_rep=int(dict.get("daily_rep",0))
+	last_report=dict.get("last_report",{})
+	waiting_queue=Array(dict.get("waiting_queue",[]))
 
 	var saved_rooms: Variant = dict.get("rooms", {})
 	if typeof(saved_rooms) == TYPE_DICTIONARY:
@@ -546,3 +621,8 @@ func _apply_save_dict(dict: Dictionary) -> void:
 					"reward": int(sb.get("reward", 0)),
 					"rep": int(sb.get("rep", 0))
 				}
+
+
+func _notification(what:int) -> void:
+	if what==NOTIFICATION_WM_CLOSE_REQUEST or what==NOTIFICATION_APPLICATION_PAUSED:
+		if has_save():save_game()

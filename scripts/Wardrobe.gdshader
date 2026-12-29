@@ -1,5 +1,7 @@
 shader_type canvas_item;
 uniform bool dressing = false;
+uniform float idle_motion=0.;
+uniform float idle_clock=0.;
 uniform bool custom_doll=false;
 uniform bool female = true;
 uniform bool work = false;
@@ -12,10 +14,28 @@ uniform bool dye_bottom = false;
 float fold_coord(float a,float size) {
 	return abs(mod(a,2.0*size)-size);
 }
+float oval(vec2 p, vec2 c, vec2 r){
+	return 1.-smoothstep(.45,1.,length((p-c)/r));
+}
 void fragment() {
 	vec2 dim = vec2(1448.,1086.);
 	vec2 p = UV*dim;
-	vec3 original=texture(TEXTURE,UV).rgb;
+	vec2 sample_p=p;
+	if (!dressing) {
+		// Spring motion is bounded to the original paper illustration. Faces, hands, frames and lettering are excluded.
+		float hair=oval(p,vec2(291.,465.),vec2(56.,129.))+oval(p,vec2(578.,446.),vec2(62.,112.));
+		float hem=oval(p,vec2(448.,748.),vec2(158.,67.));
+		float male_hair=oval(p,vec2(983.,285.),vec2(108.,43.));
+		float leaves=oval(p,vec2(66.,520.),vec2(60.,256.))+oval(p,vec2(1373.,520.),vec2(61.,256.));
+		sample_p.x+=idle_motion*(hair*5.+hem*3.+male_hair*2.+leaves*3.);
+		float cat=oval(p,vec2(70.,918.),vec2(76.,50.))+oval(p,vec2(1340.,940.),vec2(87.,45.));
+		sample_p.y+=sin(idle_clock*2.1)*cat*2.5;
+		sample_p.x+=sin(idle_clock*.95)*oval(p,vec2(48.,966.),vec2(49.,24.))*4.;
+		float twitch=pow(max(0.,sin(idle_clock*.83)),18.);
+		sample_p.x+=twitch*3.0*oval(p,vec2(72.,782.),vec2(27.,25.));
+		sample_p.y-=twitch*2.0*oval(p,vec2(1230.,879.),vec2(25.,20.));
+	}
+	vec3 original=texture(TEXTURE,sample_p/dim).rgb;
 	vec3 result=original;
 	bool empty_left = dressing && !female && p.x>221. && p.x<676. && p.y>241. && p.y<952.;
 	bool empty_right = dressing && female && p.x>758. && p.x<1210. && (p.y>260. || (p.x>807. && p.x<1170. && p.y>240.)) && p.y<950.;

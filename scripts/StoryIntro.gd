@@ -17,13 +17,13 @@ var story_steps := [
 	{
 		"panel": "top",
 		"speaker": "Hikaye Başlangıcı — Sahil Kasabası",
-		"text": "Yıllardır hayalini kurduğun sahil kasabasındaki o küçük, taş duvarlı veteriner kliniğini sonunda tüm birikiminle satın aldın.",
+		"text": "Sahil kasabasına, kaybettiğin veteriner hekim arkadaşının kliniğini devralmak için geldin. Sana bıraktığı anahtar avucunda. Senin bildiğin sanat ise cadılık.",
 		"btn": "İlerle »"
 	},
 	{
 		"panel": "top",
-		"speaker": "Eski Pirinç Anahtar",
-		"text": "Uzun zamandır kapalı olduğu için içerisi oldukça tozlu, ekipmanları eksik ve pek çok odası kilitli... Ama elindeki bu anahtarla kliniğe yeniden hayat verme vakti!",
+		"speaker": "Saklı Bir Sır",
+		"text": "Kliniğin teknikeri seni yeni hekim olarak bekliyor. Sırrını henüz bilmiyor. Tozlu odaları birlikte açacak, bu küçük kliniğe yeniden hayat vereceksiniz.",
 		"btn": "Kapıya Yaklaş »"
 	},
 	{

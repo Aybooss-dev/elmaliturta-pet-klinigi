@@ -3,6 +3,16 @@ extends Control
 const UIIconsScript = preload("res://scripts/UIIcons.gd")
 
 var at_home=false
+var member_names={"female":"Dr. Elif","male":"Mert"}
+var member_modes={"female":"casual","male":"casual"}
+var initialized=false
+var viewed={"female":false,"male":false}
+var restart_confirmed=false
+var idle_spring=0.0
+var idle_velocity=0.0
+var idle_clock=0.0
+var next_member: Button
+var profile_panel: Control
 var cat_style=1
 var stacks={"male":[],"female":[]}
 var pet_button:Button
@@ -42,38 +52,124 @@ var tex_casual: Texture2D
 var tex_scrubs: Texture2D
 
 func _ready() -> void:
-	tex_casual = GameState.load_art_texture("res://assets/images/char_select_casual.jpg")
+	tex_casual = GameState.load_art_texture("res://assets/images/char_select_casual_fixed.png")
 	tex_scrubs = GameState.load_art_texture("res://assets/images/char_select_scrubs.jpg")
 	_build_ui()
 	_select_gender("female")
-	if at_home:
-		_select_gender(GameState.selected_gender)
-		selected_outfit=GameState.selected_outfit
+	if at_home or GameState.has_save():
+		for role in ["female","male"]:
+			var member=GameState.team_member(role)
+			stacks[role]=member["layers"].duplicate(true)
+			palette[role]=member["tones"].duplicate()
+			member_names[role]=member["name"]
+			member_modes[role]=member["outfit"]
+		stack=stacks["female"]
+		name_input.text=member_names["female"]
+		selected_outfit=member_modes["female"]
 		cat_style=GameState.cat_style
-		stack=GameState.layers.duplicate(true)
-		palette[selected_gender]=GameState.clothing.duplicate()
-		name_input.text=GameState.doctor_name
-		name_changed=true
-		category=6 if stack.size() else -1
+	if at_home:
 		editing=true
-		dress_controls.get_node("change").text="Vazgeç"
+		viewed={"female":true,"male":true}
+		category=6 if stack.size() else -1
 		_action(card,"Kaydet ve eve dön",.331,.902,.67,.992,_on_start_pressed,RED)
-		_action(card,"Vazgeç",.705,.916,.87,.978,_back)
-	elif OS.has_feature("web"):
-		var raw=JavaScriptBridge.eval("sessionStorage.getItem('elmaLook')")
-		if raw is String:
-			var data=JSON.parse_string(raw)
-			if data is Dictionary:
-				_select_gender("male" if data.get("gender")=="male" else "female")
-				cat_style=clampi(int(data.get("cat",1)),0,6)
-				stack=Closet.clean(data.get("layers",[]),selected_gender)
-				if data.has("layers"):
-					name_input.text=str(data.get("name","Dr. Elif")).left(36)
-					name_changed=true
-					category=6
-					editing=true
-				JavaScriptBridge.eval("sessionStorage.removeItem('elmaLook')")
+	initialized=true
 	_apply_outfit()
+	if not at_home:
+		var cfg=ConfigFile.new()
+		if cfg.load("user://profile.cfg")!=OK:_registration()
+
+func _physics_process(delta:float) -> void:
+	idle_clock+=delta
+	var target=sin(idle_clock*1.55)*.8+sin(idle_clock*.55)*.35
+	idle_velocity+=(target-idle_spring)*19.0*delta
+	idle_velocity*=exp(-4.0*delta)
+	idle_spring+=idle_velocity*delta
+	if is_instance_valid(bg_rect):
+		mat.set_shader_parameter("idle_motion",idle_spring)
+		mat.set_shader_parameter("idle_clock",idle_clock)
+
+func _registration():
+	var box=_dialog("Oyuncu kaydı")
+	profile_panel=box
+	var email=LineEdit.new()
+	email.placeholder_text="E-posta adresi"
+	email.max_length=254
+	box.add_child(email)
+	var user=LineEdit.new()
+	user.placeholder_text="Kullanıcı adı"
+	user.max_length=36
+	box.add_child(user)
+	var note=Label.new()
+	note.text="Bu sürümde profil ve kayıtlar bu cihazda saklanır."
+	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(note)
+	var submit=_create_cozy_button("Kaydol",RED,INK)
+	box.add_child(submit)
+	submit.pressed.connect(func():
+		var address=email.text.strip_edges()
+		var parts=address.split("@")
+		if parts.size()!=2 or parts[0].is_empty() or not "." in parts[1] or " " in address or user.text.strip_edges().length()<2:
+			note.text="Geçerli bir e-posta ve kullanıcı adı gir."
+			return
+		var cfg=ConfigFile.new()
+		cfg.set_value("profile","email",address)
+		cfg.set_value("profile","username",user.text.strip_edges())
+		if cfg.save("user://profile.cfg")!=OK:
+			note.text="Profil kaydedilemedi."
+			return
+		box.get_parent().get_parent().queue_free()
+	)
+
+func _dialog(heading:String) -> VBoxContainer:
+	var overlay=ColorRect.new()
+	overlay.color=Color(0.16,.09,.04,.72)
+	_place(self,overlay,0,0,1,1)
+	var panel=PanelContainer.new()
+	var style=StyleBoxFlat.new()
+	style.bg_color=Color("#f7e8c9")
+	style.border_color=INK
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(18)
+	for side in [SIDE_TOP,SIDE_BOTTOM,SIDE_LEFT,SIDE_RIGHT]:style.set_content_margin(side,20)
+	panel.add_theme_stylebox_override("panel",style)
+	_place(overlay,panel,.29,.29,.71,.72)
+	var box=VBoxContainer.new()
+	box.add_theme_constant_override("separation",12)
+	panel.add_child(box)
+	var title=Label.new()
+	title.text=heading
+	title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font",SERIF)
+	title.add_theme_color_override("font_color",RED)
+	title.add_theme_font_size_override("font_size",26)
+	box.add_child(title)
+	return box
+
+func _settings():
+	var box=_dialog("Ayarlar")
+	for i in 2:
+		var btn=CheckButton.new()
+		btn.text=["Ses efektleri","Müzik"][i]
+		btn.button_pressed=not (SoundManager.muted if i==0 else SoundManager.music_muted)
+		btn.add_theme_color_override("font_color",INK)
+		box.add_child(btn)
+		btn.toggled.connect(func(on):SoundManager.set_preferences(not on if i==0 else SoundManager.muted,not on if i==1 else SoundManager.music_muted))
+	var resume=_create_cozy_button("Devam et",GREEN,INK)
+	resume.disabled=not GameState.has_save()
+	resume.pressed.connect(_continue_saved_game)
+	box.add_child(resume)
+	var fresh=_create_cozy_button("Yeni oyun",RED,INK)
+	fresh.pressed.connect(func():
+		box.get_parent().get_parent().queue_free()
+		editing=false
+		viewed={"female":false,"male":false}
+		_apply_outfit()
+	)
+	box.add_child(fresh)
+	var close=_create_cozy_button("Kapat",GREEN,INK)
+	close.pressed.connect(box.get_parent().get_parent().queue_free)
+	box.add_child(close)
+
 
 func _build_ui() -> void:
 	# Arka plan dolgu rengi (parşömen rengi)
@@ -245,10 +341,39 @@ func _build_ui() -> void:
 	start_btn.pressed.connect(_on_start_pressed)
 	art_root.add_child(start_btn)
 	enter_button = start_btn
+	start_btn.accessibility_name="Kombini onayla ve ilerle"
 	_make_wardrobe()
 	_make_layers()
 	choose_button = _action(art_root,"Kıyafet seç",.333,.901,.667,.995,_open_wardrobe,RED)
 	first_step.append(choose_button)
+	if not at_home:
+		var label=Label.new()
+		label.text="Ekibini hazırla"
+		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_font_override("font",SERIF)
+		label.add_theme_font_size_override("font_size",26)
+		label.add_theme_color_override("font_color",INK)
+		var paper=StyleBoxFlat.new()
+		paper.bg_color=Color("#f4e3c8")
+		label.add_theme_stylebox_override("normal",paper)
+		_place(card,label,.385,.148,.615,.203)
+		var technician=Label.new()
+		technician.text="Tekniker"
+		technician.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		technician.add_theme_font_override("font",SERIF)
+		technician.add_theme_font_size_override("font_size",21)
+		technician.add_theme_color_override("font_color",RED)
+		technician.add_theme_stylebox_override("normal",paper)
+		_place(card,technician,.59,.826,.77,.868)
+		first_step.append_array([label,technician])
+		var gear=Button.new()
+		gear.flat=true
+		gear.tooltip_text="Ayarlar"
+		gear.accessibility_name="Ayarlar"
+		gear.pressed.connect(_settings)
+		_place(card,gear,.923,.008,.991,.104)
+	next_member=_action(card,"Diğer karakter",.705,.915,.87,.978,_other_member, GREEN)
 	_sizes()
 
 
@@ -338,8 +463,10 @@ func _create_cozy_button(label_text: String, bg_col: Color, border_col: Color, i
 
 func _select_gender(gender: String) -> void:
 	SoundManager.play_click()
-	stacks[selected_gender]=stack
+	if initialized:
+		_remember_member()
 	stack=stacks[gender]
+	selected_outfit=member_modes[gender]
 	history.clear()
 	category=6 if stack.size() else -1
 	picked=""
@@ -349,8 +476,7 @@ func _select_gender(gender: String) -> void:
 	female_frame.visible = is_female
 	male_frame.visible = not is_female
 	right_apple_badge.visible = not is_female
-	if not name_changed:
-		name_input.text = "Dr. Elif" if is_female else "Dr. Mert"
+	name_input.text = member_names[gender]
 	_apply_outfit()
 
 func _place(parent: Control, node: Control, x: float,y: float,r: float,b: float) -> void:
@@ -396,7 +522,7 @@ func _make_wardrobe() -> void:
 			button.accessibility_name=GameState.FABRIC_NAMES[j]
 			swatches.append(button)
 	_action(dress_controls,"Ana kombin",.09,.762,.91,.85,_restore,RED)
-	_action(dress_controls,"Hekimi değiştir",.09,.883,.91,.971,_back)
+	_action(dress_controls,"Karakterlere dön",.09,.883,.91,.971,_back)
 	var preview:=_action(card,"Odaları gez",.704,.918,.86,.977,_show_tour)
 	preview.name="Tour"
 	card.resized.connect(_sizes)
@@ -409,8 +535,20 @@ func _sizes() -> void:
 	if choose_button != null:
 		choose_button.add_theme_font_size_override("font_size",roundi(40*scale_factor))
 
+func _remember_member():
+	stacks[selected_gender]=stack
+	member_names[selected_gender]=name_input.text.strip_edges()
+	member_modes[selected_gender]=selected_outfit
+
+func _other_member():
+	viewed[selected_gender]=true
+	_select_gender("male" if selected_gender=="female" else "female")
+	category=0 if stack.is_empty() else 6
+	_apply_outfit()
+
 func _open_wardrobe() -> void:
 	editing=true
+	viewed[selected_gender]=true
 	name_input.release_focus()
 	_apply_outfit()
 
@@ -446,7 +584,10 @@ func _apply_outfit() -> void:
 	for n in first_step: n.visible=not editing
 	enter_button.visible=editing
 	dress_controls.visible=editing
-	card.get_node("Tour").visible=editing and not at_home
+	card.get_node("Tour").visible=false
+	if is_instance_valid(next_member):
+		next_member.visible=editing
+		next_member.text="Tekniker" if female else "Hekim"
 	dress_controls.anchor_left=.54 if female else .17
 	dress_controls.anchor_right=.82 if female else .45
 	female_frame.visible=not editing and female
@@ -486,15 +627,35 @@ func _on_start_pressed() -> void:
 		name_input.grab_focus()
 		return
 	SoundManager.play_unlock()
+	viewed[selected_gender]=true
+	_remember_member()
+	if not at_home and not viewed["male" if selected_gender=="female" else "female"]:
+		_other_member()
+		return
+	var team={}
+	for role in ["female","male"]:
+		team[role]={"name":member_names[role],"outfit":member_modes[role],"tones":palette[role],"layers":stacks[role]}
 	if at_home:
-		GameState.update_wardrobe(name_input.text,selected_outfit,palette[selected_gender],stack,cat_style)
+		GameState.save_team(team,cat_style)
 		_back()
 		return
-	GameState.start_new_game(selected_gender,selected_outfit,palette[selected_gender],name_input.text,stack,cat_style)
+	if GameState.has_save() and not restart_confirmed:
+		var confirm=ConfirmationDialog.new()
+		confirm.title="Yeni oyun"
+		confirm.dialog_text="Mevcut oyun yedeklenecek. Yeni bir başlangıç yapmak istiyor musun?"
+		add_child(confirm)
+		confirm.confirmed.connect(func():restart_confirmed=true; _on_start_pressed(); confirm.queue_free())
+		confirm.canceled.connect(confirm.queue_free)
+		confirm.popup_centered()
+		return
+	GameState.backup_save()
+	GameState.start_new_game("female",member_modes["female"],palette["female"],member_names["female"],stacks["female"],cat_style)
+	GameState.save_team(team,cat_style)
 	get_tree().change_scene_to_file("res://scenes/StoryIntro.tscn")
 
 func _continue_saved_game() -> void:
-	get_tree().change_scene_to_file("res://scenes/ClinicMain.tscn")
+	GameState.load_game()
+	get_tree().change_scene_to_file("res://scenes/ClinicMain.tscn" if GameState.intro_completed else "res://scenes/StoryIntro.tscn")
 
 func _show_tour() -> void:
 	var view := preload("res://scripts/RoomInteriorView.gd").new()
@@ -545,7 +706,7 @@ func _make_layers():
 	browse=_action(dress_controls,"Parçaları dene",.05,.012,.95,.116,_switch.bind(0),RED)
 	card.resized.connect(_refresh_layers)
 	for n in dress_controls.get_children():
-		if n is Button and n.text in ["Ana kombin","Hekimi değiştir"]:n.name="reset" if n.text=="Ana kombin" else "change"
+		if n is Button and n.text in ["Ana kombin","Karakterlere dön"]:n.name="reset" if n.text=="Ana kombin" else "change"
 
 func _switch(index):
 	category=index
@@ -632,8 +793,8 @@ func _refresh_layers():
 	extras.visible=active
 	portrait.visible=daily and stack.size()>0
 	mat.set_shader_parameter("custom_doll",portrait.visible)
-	if portrait.visible and cached_stack!=str(stack):
-		cached_stack=str(stack)
+	if portrait.visible and cached_stack!=selected_gender+str(stack):
+		cached_stack=selected_gender+str(stack)
 		portrait.texture=Closet.render(stack,selected_gender)
 	if not active:return
 	for n in extras.get_children():

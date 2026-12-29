@@ -420,6 +420,11 @@ var sync_status_lbl: Label
 
 func _ready() -> void:
 	rng.randomize()
+	GameState.use_role("female")
+	for patient in GameState.waiting_queue:
+		if patient is Dictionary:waiting_patients.append(patient)
+	GameState.waiting_queue=waiting_patients
+	GameState.report_ready.connect(_show_day_report)
 	clinic_tex = GameState.load_art_texture("res://assets/images/house.png")
 
 	_build_ui()
@@ -497,9 +502,16 @@ func _build_ui() -> void:
 	var menu_btn: Button = _make_btn("Menü", Color("#7b5a3e"), Color("#4f3825"), 14)
 	menu_btn.pressed.connect(func() -> void:
 		SoundManager.play_click()
+		GameState.save_game()
 		get_tree().change_scene_to_file("res://scenes/CharacterSelect.tscn")
 	)
 	top_hbox.add_child(menu_btn)
+	var report_btn=_make_btn("Gün sonu",Color("#626337"),Color("#473e25"),14)
+	report_btn.pressed.connect(func():
+		if not GameState.last_report.is_empty():_show_day_report(GameState.last_report)
+		else:_show_day_report({"day":GameState.day,"patients":GameState.daily_patients,"gold":GameState.daily_gold,"rep":GameState.daily_rep,"waiting":waiting_patients.size(),"ward":GameState.get_occupied_ward_count()})
+	)
+	top_hbox.add_child(report_btn)
 
 	# 2. GÖREV / REHBER ŞERİDİ
 	quest_bar = PanelContainer.new()
@@ -1045,6 +1057,7 @@ func _on_room_clicked(room_id: String) -> void:
 		_enter_3d_room(room_id)
 
 func _enter_3d_room(room_id: String, patient_index: int = -1) -> void:
+	GameState.use_role("male" if room_id in ["lab", "xray"] else "female")
 	actors_layer.call("command_doctor_to_room", room_id)
 	var pet_for_room: String = _find_waiting_pet_for_room(room_id)
 	map_holder.visible = false
@@ -1052,6 +1065,7 @@ func _enter_3d_room(room_id: String, patient_index: int = -1) -> void:
 	room_interior_view.call("enter_room", room_id, pet_for_room if patient_index < 0 else String(waiting_patients[patient_index]["pet"]), _is_xray(room_id, patient_index))
 
 func _exit_room_to_map() -> void:
+	GameState.use_role("female")
 	room_interior_view.visible = false
 	map_holder.visible = true
 	_refresh_all()
@@ -1383,6 +1397,7 @@ func _spawn_patient(ring_bell: bool = true) -> void:
 		recent_pets.remove_at(0)
 
 	waiting_patients.append(chosen)
+	GameState.save_game()
 	if ring_bell:
 		SoundManager.play_doorbell()
 	_rebuild_patient_cards()
@@ -1487,6 +1502,7 @@ func _handle_patient_card_pressed(patient_idx: int) -> void:
 			if bed_i >= 0:
 				SoundManager.play_heal_tick(1.1)
 				waiting_patients.remove_at(patient_idx)
+				GameState.save_game()
 				_rebuild_patient_cards()
 				room_interior_view.call("refresh_room_ui")
 				_spawn_floating_text("+ %s, Yatak %d'e yatırıldı!" % [String(p["pet"]), bed_i + 1], Color("#5f783d"))
@@ -1523,6 +1539,7 @@ func _on_interior_admit_to_ward(slot: int) -> void:
 	if bed_i >= 0:
 		SoundManager.play_heal_tick(1.1)
 		waiting_patients.remove_at(found_idx)
+		GameState.save_game()
 		_rebuild_patient_cards()
 		room_interior_view.call("refresh_room_ui")
 		_spawn_floating_text("+ %s, Yatak %d'e kabul edildi!" % [String(p["pet"]), bed_i + 1], Color("#5f783d"))
@@ -1602,6 +1619,7 @@ func _on_transfer_treated_to_ward() -> void:
 	var bed_i: int = GameState.admit_patient_to_ward(String(p["pet"]), "Tedavi sonrası gözetim ve dinlenme.", ward_gold, ward_rep)
 	if bed_i >= 0:
 		waiting_patients.remove_at(active_patient_index)
+		GameState.save_game()
 		active_patient_index = -1
 		SoundManager.play_heal_tick(1.15)
 		modal_backdrop.visible = false
@@ -1616,11 +1634,12 @@ func _on_discharge_pressed() -> void:
 	var gold: int = int(p.get("_calculated_gold", p["base_reward"]))
 	var rep: int = int(p.get("_calculated_rep", p["rep"]))
 	waiting_patients.remove_at(active_patient_index)
+	GameState.save_game()
 	active_patient_index = -1
 	SoundManager.play_coin()
 	modal_backdrop.visible = false
 	treat_modal.visible = false
-	GameState.add_reward(gold, rep)
+	GameState.add_reward(gold, rep,str(p["pet"]))
 	_spawn_floating_text("+%d Altın  +%d İtibar — Hasta Mutlu Taburcu Oldu!" % [gold, rep], Color("#4e7a27"))
 
 func _pet_mascot_cat() -> void:
@@ -1781,3 +1800,18 @@ func _leave_home():
 	attic.queue_free()
 	spawn_timer.paused=false
 	_refresh_all()
+
+
+func _show_day_report(report:Dictionary):
+	if has_node("DayReport"):get_node("DayReport").queue_free()
+	var dialog=AcceptDialog.new()
+	dialog.name="DayReport"
+	dialog.title="Klinik defteri · Gün %d"%int(report["day"])
+	var lines: Array[String]=[]
+	for patient in report["patients"]:lines.append("• "+str(patient))
+	dialog.dialog_text="Tamamlanan tedaviler: %d\n%s\n\nKazanılan altın: %d\nİtibar: +%d\nBekleyen: %d  ·  Yatan: %d"%[lines.size(),"\n".join(lines),int(report["gold"]),int(report["rep"]),int(report["waiting"]),int(report["ward"])]
+	dialog.ok_button_text="Kliniğe dön"
+	add_child(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(520,380))

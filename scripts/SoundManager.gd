@@ -3,6 +3,7 @@ extends Node
 const MIX_RATE: int = 22050
 
 var muted: bool = false
+var music_muted: bool = false
 var bgm_player: AudioStreamPlayer
 var sfx_players: Array[AudioStreamPlayer] = []
 var sfx_index: int = 0
@@ -31,10 +32,24 @@ func _ready() -> void:
 
 	_generate_all_sounds()
 	start_bgm()
+	var cfg=ConfigFile.new()
+	if cfg.load("user://audio.cfg")==OK:
+		set_preferences(cfg.get_value("audio","sound_muted",false),cfg.get_value("audio","music_muted",false))
+
+func set_preferences(sound_off:bool,music_off:bool):
+	muted=sound_off
+	music_muted=music_off
+	AudioServer.set_bus_mute(0,false)
+	bgm_player.volume_db=-80.0 if music_off else -14.0
+	for p in sfx_players:
+		if sound_off:p.stop()
+	var cfg=ConfigFile.new()
+	cfg.set_value("audio","sound_muted",muted)
+	cfg.set_value("audio","music_muted",music_muted)
+	cfg.save("user://audio.cfg")
 
 func toggle_mute() -> bool:
-	muted = not muted
-	AudioServer.set_bus_mute(0, muted)
+	set_preferences(not muted,music_muted)
 	return muted
 
 func start_bgm() -> void:
