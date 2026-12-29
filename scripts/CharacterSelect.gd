@@ -88,7 +88,59 @@ func _physics_process(delta:float) -> void:
 		mat.set_shader_parameter("idle_motion",idle_spring)
 		mat.set_shader_parameter("idle_clock",idle_clock)
 
+var web_submit:JavaScriptObject
+var web_form:JavaScriptObject
+
+func _profile_submit(args:Array):
+	var cfg=ConfigFile.new()
+	cfg.set_value("profile","email",str(args[0]))
+	cfg.set_value("profile","username",str(args[1]))
+	if cfg.save("user://profile.cfg")!=OK:
+		web_form.failed()
+		return
+	web_form.close()
+	web_form=null
+	set_process_input(true)
+
+func _exit_tree():
+	if web_form!=null:web_form.close()
+
 func _registration():
+	if OS.has_feature("web"):
+		web_submit=JavaScriptBridge.create_callback(_profile_submit)
+		JavaScriptBridge.eval("""
+window.etkProfile =
+(()=>{
+ const overlay=document.createElement('div');
+ overlay.id='etk-profile';
+ overlay.innerHTML=`<style>
+ #etk-profile{position:fixed;inset:0;z-index:99999;background:#2b180e99;display:flex;overflow:auto;box-sizing:border-box;padding:14px;color:#512f1d;font:16px Georgia,serif;text-align:left;touch-action:pan-y}
+ #etk-profile *{box-sizing:border-box}
+ #etk-profile form{margin:auto;width:min(100%,398px);padding:24px 28px;border:2px solid #69462c;border-radius:24px;background:radial-gradient(ellipse at top,#fff5dc,#f7e4c5);box-shadow:inset 0 0 0 5px #f7e4c5,inset 0 0 0 6px #b99870,0 10px 40px #26180d44}
+ #etk-profile h2{text-align:center;color:#922e23;font:bold 28px Georgia;margin:0 0 18px}
+ #etk-profile label{display:block;font-weight:bold;margin-top:14px}
+ #etk-profile input{display:block;width:100%;border:1.5px solid #996e47;border-radius:10px;background:#fffaf0;color:#392416;font:17px system-ui;padding:11px;margin-top:6px;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+ #etk-profile input:focus{outline:3px solid #77844677;border-color:#596535}
+ #etk-profile p{font:14px/1.4 system-ui;color:#654932;margin:14px 0}
+ #etk-profile button{background:#9e3527;color:#fff4d9;border:2px solid #682017;border-radius:13px;font:bold 20px Georgia;padding:11px;width:100%;cursor:pointer}
+ @media(max-height:460px){#etk-profile form{padding:14px 20px}#etk-profile h2,#etk-profile p,#etk-profile label{margin:6px 0} }
+ </style><form><h2>Oyuncu kaydı</h2><label>E-posta adresi<input name="email" autocomplete="email" inputmode="email" enterkeyhint="next" autocapitalize="none" spellcheck="false" type="email" required maxlength="254" placeholder="isim@ornek.com"></label><label>Kullanıcı adı<input name="username" autocomplete="username" enterkeyhint="done" required maxlength="36" minlength="2" placeholder="Oyuncu adın"></label><p role="status">Profilin ve oyun kaydın bu cihazda saklanır.</p><button type="submit">Kaydol</button></form>`;
+ const form=overlay.querySelector('form'),[mail,user]=form.querySelectorAll('input'),msg=form.querySelector('p'),canvas=document.querySelector('canvas');
+ const viewport=window.visualViewport;
+ function fit(){if(viewport){overlay.style.top=viewport.offsetTop+'px';overlay.style.height=viewport.height+'px';overlay.style.bottom='auto';if(overlay.contains(document.activeElement))document.activeElement.scrollIntoView({block:'nearest'})}}
+ document.body.append(overlay);canvas.inert=true;canvas.blur();fit();
+ viewport?.addEventListener('resize',fit);viewport?.addEventListener('scroll',fit);
+ for(const event of ['keydown','keyup','keypress','touchstart','touchend','pointerdown','pointerup','input','paste'])overlay.addEventListener(event,e=>e.stopPropagation());
+ mail.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();user.focus()}};
+ return {bind(cb){form.onsubmit=e=>{e.preventDefault();const a=mail.value.trim(),u=user.value.trim();if(!a.split('@')[1]?.includes('.')||u.length<2){msg.textContent='Geçerli bir e-posta ve en az iki karakterli bir ad gir.';return}cb(a,u)}},
+ failed(){msg.textContent='Profil kaydedilemedi. Tarayıcının depolama izinlerini kontrol et.'},
+ close(){viewport?.removeEventListener('resize',fit);viewport?.removeEventListener('scroll',fit);overlay.remove();delete window.etkProfile;canvas.inert=false;canvas.focus()}};
+})()
+""",true)
+		web_form=JavaScriptBridge.get_interface("etkProfile")
+		if web_form!=null:
+			web_form.bind(web_submit)
+			return
 	var box=_dialog("Oyuncu kaydı")
 	profile_panel=box
 	var email=LineEdit.new()
@@ -100,6 +152,7 @@ func _registration():
 	user.max_length=36
 	box.add_child(user)
 	var note=Label.new()
+	note.add_theme_color_override("font_color",INK)
 	note.text="Bu sürümde profil ve kayıtlar bu cihazda saklanır."
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note)

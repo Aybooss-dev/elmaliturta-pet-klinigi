@@ -755,11 +755,23 @@ func build_detailed_cat(parent: Node3D) -> Dictionary:
 	root.scale = Vector3(1.18, 1.18, 1.18)
 	parent.add_child(root)
 
-	add_blob_shadow(root, 0.32, 0.40)
+	# Keep the silhouette oval even on devices that lose texture transparency.
+	var shadow=SurfaceTool.new()
+	shadow.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 32:
+		for j in [-1,i,i+1]:
+			var a=TAU*j/32.0
+			var point=Vector2.ZERO if j<0 else Vector2(cos(a),sin(a))
+			shadow.set_uv(Vector2(.5,.5)+point*.5)
+			shadow.add_vertex(Vector3(point.x*.378,.014,point.y*.472))
+	var shade=get_glass_mat(Color.WHITE)
+	shade.cull_mode=BaseMaterial3D.CULL_DISABLED
+	shade.albedo_texture=tex_soft_shadow
+	add_mesh(root,shadow.commit(),shade,Vector3.ZERO)
 
 	# Sarıya patlamayan sıcak tarçın-karamel tekir kürkü!
-	var fur: Color = Color("#bd8754")
-	var stripe: Color = Color("#563424")
+	var fur: Color = Color("#c97b38")
+	var stripe: Color = Color("#703c18")
 	var cream: Color = Color("#edd5b4")
 
 	add_capsule(root, 0.175, 0.56, Vector3(0.0, 0.23, 0.0), fur, Vector3(90.0, 0.0, 0.0), 0.010)
@@ -796,17 +808,18 @@ func build_detailed_cat(parent: Node3D) -> Dictionary:
 		add_cyl(head, 0.004, 0.004, 0.16, Vector3(side * 0.16, -0.03, 0.14), Color("#362013"), Vector3(0.0, 0.0, 82.0 * side), 0.0)
 		add_cyl(head, 0.004, 0.004, 0.15, Vector3(side * 0.16, -0.06, 0.14), Color("#362013"), Vector3(0.0, 0.0, 98.0 * side), 0.0)
 
-	for x in [-.056,0.0,.056]:
-		add_capsule(head,.015,.096,Vector3(x,.117,.144),stripe,Vector3(-39,0,x*210),.002)
 	var style=GameState.cat_style
-	if style>0:
+	if style==1:
+		add_torus(root, 0.115, 0.148, Vector3(0.0, 0.31, 0.21), Color("#46692f"), Vector3(22.0, 0.0, 0.0))
+		add_sphere(root, 0.054, Vector3(0.0, 0.24, 0.34), Color("#c9281e"), Vector3(1.05, 0.95, 1.0), 0.006)
+		add_sphere(root, 0.024, Vector3(0.02, 0.29, 0.34), Color("#528230"), Vector3(1.4, 0.6, 0.8), 0.003)
+	elif style>1:
 		var fabric=Color(["ffffff","ae3026","66713b","273654","9c3931","e4a330","70743a"][style])
 		if style>=5:
 			add_capsule(root,.193,.61,Vector3(0,.25,-.025),fabric,Vector3(90,0,0),.008)
 			add_torus(root,.166,.213,Vector3(0,.32,.125),fabric,Vector3(43,0,0))
 		add_torus(root,.124,.165,Vector3(0,.305,.218),fabric,Vector3(26,0,0))
-		add_sphere(root,.042,Vector3(0,.242,.356),fabric if style==1 else Color("#efba54"),Vector3.ONE,.006)
-		if style==1:add_sphere(root,.022,Vector3(.019,.282,.357),Color("#528230"),Vector3(1.3,.6,.8),.003)
+		add_sphere(root,.042,Vector3(0,.242,.356),Color("#efba54"),Vector3.ONE,.006)
 		if style==4:
 			for x in [-.055,.055]:add_sphere(root,.044,Vector3(x,.25,.353),fabric,Vector3(1.25,1,.45),.003)
 	var tail_piv: Node3D = Node3D.new()
